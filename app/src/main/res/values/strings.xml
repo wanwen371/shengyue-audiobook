@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">声阅有声书</string>
+    <string name="widget_play_pause">播放/暂停</string>
+    <string name="widget_rewind">后退</string>
+    <string name="widget_forward">前进</string>
+</resources>
