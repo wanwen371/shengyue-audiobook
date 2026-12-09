@@ -64,6 +64,9 @@ interface BookDao {
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("DELETE FROM books WHERE id = :id")
+    fun deleteBlocking(id: Long)
+
     @Query("DELETE FROM books")
     suspend fun deleteAll()
 }

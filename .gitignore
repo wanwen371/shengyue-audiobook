@@ -10,16 +10,22 @@ captures/
 .externalNativeBuild/
 .cxx/
 
-# Signing material & local artifacts
-dist/*.jks
+# 签名材料，绝不提交
+keystore.properties
 *.jks
 *.keystore
+
+# 构建产物 / 本地临时文件
+dist/
 *.apk
 *.aab
+*.idsig
 
 # OS
 .DS_Store
 Thumbs.db
 
-# Analysis artifacts (do not publish decompiled third-party code)
-analysis/
+# 编辑器
+.vscode/
+*.swp
+*~

@@ -46,19 +46,37 @@ class MainActivity : ComponentActivity() {
             ShengYueTheme(theme = theme, dynamicColor = dynamic) {
                 val nav = rememberNavController()
                 val playerState: PlayerUiState by container.player.state.collectAsStateWithLifecycle()
+                // 导航去重：快速双击书卡会连续 navigate 出两个 player/{bookId} 目的地，
+                // 每个目的地各建一个 PlayerViewModel 并触发 playBook，导致两次起播/从头重启。
+                // 注意 NavDestination.route 是“路由模板”（player/{bookId}）而非已填充路径，
+                // 且 NavDestination.arguments 只是参数声明；实参在 NavBackStackEntry.arguments 上，
+                // 所以必须同时比对模板与栈顶条目的 bookId 实参。
+                val openPlayerRoute: (Long) -> Unit = { id ->
+                    val entry = nav.currentBackStackEntry
+                    val alreadyThere = entry?.destination?.route == "player/{bookId}" &&
+                        entry.arguments?.getLong("bookId") == id
+                    if (!alreadyThere) nav.navigate("player/$id") { launchSingleTop = true }
+                }
                 NavHost(navController = nav, startDestination = "library") {
                     composable("library") {
                         val vm: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory(container))
                         val state by vm.state.collectAsStateWithLifecycle()
                         LibraryScreen(
                             state = state,
+                            importStateFlow = vm.importState,
                             playerState = playerState,
-                            onOpenBook = { book -> nav.navigate("player/${book.id}") },
-                            onOpenPlayer = { if (playerState.bookId != 0L) nav.navigate("player/${playerState.bookId}") },
+                            // 双击书卡：同一个 bookId 已在栈顶时直接忽略，其余情况仍加 launchSingleTop 兜底。
+                            onOpenBook = { book -> openPlayerRoute(book.id) },
+                            onOpenPlayer = { if (playerState.bookId != 0L) openPlayerRoute(playerState.bookId) },
                             onPlayPause = { container.player.playPause() },
-                            onSettings = { nav.navigate("settings") },
+                            // 连点设置同样会叠栈，产生多个 Settings 目的地。
+                            onSettings = { nav.navigate("settings") { launchSingleTop = true } },
                             onImportRoot = vm::importRoot,
+                            onRemoveRoot = vm::removeRoot,
+                            onOpenImport = vm::openImport,
+                            onCloseImport = vm::closeImport,
                             onScan = vm::scan,
+                            onCancelImport = vm::cancelImport,
                             onQuery = vm::setQuery,
                             onTab = vm::setTab,
                             onMarkState = vm::markState,
@@ -85,7 +103,8 @@ class MainActivity : ComponentActivity() {
                             playerState = playerState,
                             player = container.player,
                             onBack = { nav.popBackStack() },
-                            onOpenSettings = { nav.navigate("settings") },
+                            // 连点设置同样会叠栈，产生多个 Settings 目的地。
+                            onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } },
                         )
                     }
                 }

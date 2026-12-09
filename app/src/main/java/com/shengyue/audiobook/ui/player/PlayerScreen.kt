@@ -3,22 +3,28 @@ package com.shengyue.audiobook.ui.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bedtime
@@ -40,8 +46,6 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +55,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,7 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,161 +107,101 @@ fun PlayerScreen(
     } ?: state.chapters.firstOrNull { it.fileIndex == playerState.fileIndex }
     val currentCue = if (showSubtitles) SrtParser.cueAt(state.subtitles, playerState.positionMs) else null
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        MaterialTheme.colorScheme.background,
-                    )
-                )
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+        val wide = maxWidth >= 768.dp && maxHeight >= 560.dp
+        Column(Modifier.fillMaxSize()) {
+            PlayerTopBar(
+                title = book?.title.orEmpty(),
+                onBack = onBack,
+                onAddBookmark = { showAddBookmark = true },
+                menuOpen = menuOpen,
+                onMenuToggle = { menuOpen = !menuOpen },
+                onMarkFinished = { viewModel.markFinished(); menuOpen = false },
+                onOpenSettings = { onOpenSettings(); menuOpen = false },
             )
-    ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 36.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "返回") }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { showAddBookmark = true }) { Icon(Icons.Rounded.BookmarkAdd, "添加书签") }
-                Box {
-                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreVert, "更多") }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("标记为已听完") },
-                            leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
-                            onClick = { menuOpen = false; viewModel.markFinished() },
-                        )
-                        DropdownMenuItem(text = { Text("播放设置") }, onClick = { menuOpen = false; onOpenSettings() })
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Cover(
-                    book?.coverUri,
-                    book?.title ?: "",
-                    Modifier.size(250.dp).clip(RoundedCornerShape(24.dp)),
-                )
-            }
-            Spacer(Modifier.height(26.dp))
-            Text(
-                book?.title ?: "",
-                style = MaterialTheme.typography.headlineMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-            )
-            if (!book?.author.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    book.author,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                currentChapter?.title ?: playerState.title,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(12.dp))
-            Slider(
-                value = if (duration > 0) (playerState.positionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f,
-                onValueChange = { fraction -> player.seekTo((fraction * duration).toLong()) },
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(TimeFormat.format(playerState.positionMs), style = MaterialTheme.typography.labelSmall)
-                Text(TimeFormat.format(duration), style = MaterialTheme.typography.labelSmall)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { player.rewind(15_000) }) { Icon(Icons.Rounded.FastRewind, "后退15秒", Modifier.size(34.dp)) }
-                IconButton(onClick = { player.previous() }) { Icon(Icons.Rounded.SkipPrevious, "上一文件", Modifier.size(32.dp)) }
-                FilledIconButton(
-                    onClick = { player.playPause() },
-                    modifier = Modifier.size(74.dp),
-                    shape = CircleShape,
+            if (wide) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        if (playerState.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        "播放/暂停",
-                        modifier = Modifier.size(42.dp),
+                    Box(Modifier.weight(0.9f), contentAlignment = Alignment.Center) {
+                        Cover(
+                            book?.coverUri,
+                            book?.title ?: "",
+                            Modifier.fillMaxWidth(0.92f).height(380.dp)
+                                .shadow(24.dp, RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(10.dp)),
+                        )
+                    }
+                    PlayerControls(
+                        modifier = Modifier.weight(1.1f),
+                        bookTitle = book?.title.orEmpty(),
+                        author = book?.author.orEmpty(),
+                        chapter = currentChapter?.title ?: playerState.title,
+                        playerState = playerState,
+                        duration = duration,
+                        bookmarkCount = state.bookmarks.size,
+                        currentCue = currentCue,
+                        onSeek = { player.seekTo(it) },
+                        onPlayPause = { player.playPause() },
+                        onRewind = { player.rewind(15_000) },
+                        onForward = { player.forward(30_000) },
+                        onPrev = { player.previous() },
+                        onNext = { player.next() },
+                        onSpeed = { showSpeed = true },
+                        onSleep = { showSleep = true },
+                        onBookmarks = { showBookmarks = true },
+                        onChapters = { showChapters = true },
+                        onEqualizer = { showEqualizer = true },
+                        onCharacters = { showCharacters = true },
+                        onSubtitles = { showSubtitles = !showSubtitles },
+                        subtitlesOn = showSubtitles,
+                        compact = false,
                     )
                 }
-                IconButton(onClick = { player.next() }) { Icon(Icons.Rounded.SkipNext, "下一文件", Modifier.size(32.dp)) }
-                IconButton(onClick = { player.forward(30_000) }) { Icon(Icons.Rounded.FastForward, "前进30秒", Modifier.size(34.dp)) }
-            }
-            Spacer(Modifier.height(10.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                maxItemsInEachRow = 4,
-            ) {
-                ControlChip(
-                    icon = { Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp)) },
-                    label = String.format("%.2fx", playerState.speed),
-                    onClick = { showSpeed = true },
-                )
-                ControlChip(
-                    icon = { Icon(Icons.Rounded.Bedtime, null, Modifier.size(18.dp)) },
-                    label = if (playerState.sleepEndAt != 0L) "定时中" else "定时",
-                    onClick = { showSleep = true },
-                )
-                ControlChip(
-                    icon = { Icon(Icons.Rounded.Bookmark, null, Modifier.size(18.dp)) },
-                    label = "书签 ${state.bookmarks.size}",
-                    onClick = { showBookmarks = true },
-                )
-                ControlChip(
-                    icon = { Icon(Icons.Rounded.FormatListBulleted, null, Modifier.size(18.dp)) },
-                    label = "章节",
-                    onClick = { showChapters = true },
-                )
-                ControlChip(
-                    icon = { Icon(Icons.Rounded.GraphicEq, null, Modifier.size(18.dp)) },
-                    label = "均衡器",
-                    onClick = { showEqualizer = true },
-                )
-                ControlChip(
-                    icon = { Icon(Icons.Rounded.Groups, null, Modifier.size(18.dp)) },
-                    label = "人物",
-                    onClick = { showCharacters = true },
-                )
-                ControlChip(
-                    icon = { Icon(Icons.Rounded.Subtitles, null, Modifier.size(18.dp)) },
-                    label = if (showSubtitles) "字幕开" else "字幕关",
-                    onClick = { showSubtitles = !showSubtitles },
-                )
-            }
-            if (currentCue != null) {
-                Spacer(Modifier.height(12.dp))
-                Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f), shape = RoundedCornerShape(12.dp)) {
-                    Text(
-                        currentCue.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        textAlign = TextAlign.Center,
+            } else {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(6.dp))
+                    Cover(
+                        book?.coverUri,
+                        book?.title ?: "",
+                        Modifier.fillMaxWidth(0.75f).aspectRatio(1f)
+                            .shadow(20.dp, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(10.dp)),
                     )
+                    Spacer(Modifier.height(24.dp))
+                    PlayerControls(
+                        modifier = Modifier.fillMaxWidth(),
+                        bookTitle = book?.title.orEmpty(),
+                        author = book?.author.orEmpty(),
+                        chapter = currentChapter?.title ?: playerState.title,
+                        playerState = playerState,
+                        duration = duration,
+                        bookmarkCount = state.bookmarks.size,
+                        currentCue = currentCue,
+                        onSeek = { player.seekTo(it) },
+                        onPlayPause = { player.playPause() },
+                        onRewind = { player.rewind(15_000) },
+                        onForward = { player.forward(30_000) },
+                        onPrev = { player.previous() },
+                        onNext = { player.next() },
+                        onSpeed = { showSpeed = true },
+                        onSleep = { showSleep = true },
+                        onBookmarks = { showBookmarks = true },
+                        onChapters = { showChapters = true },
+                        onEqualizer = { showEqualizer = true },
+                        onCharacters = { showCharacters = true },
+                        onSubtitles = { showSubtitles = !showSubtitles },
+                        subtitlesOn = showSubtitles,
+                        compact = true,
+                    )
+                    Spacer(Modifier.height(24.dp))
                 }
             }
-            Spacer(Modifier.weight(1f))
         }
     }
 
@@ -318,11 +263,168 @@ fun PlayerScreen(
 }
 
 @Composable
+private fun PlayerTopBar(
+    title: String,
+    onBack: () -> Unit,
+    onAddBookmark: () -> Unit,
+    menuOpen: Boolean,
+    onMenuToggle: () -> Unit,
+    onMarkFinished: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "返回") }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+        )
+        IconButton(onClick = onAddBookmark) { Icon(Icons.Rounded.BookmarkAdd, "添加书签") }
+        Box {
+            IconButton(onClick = onMenuToggle) { Icon(Icons.Rounded.MoreVert, "更多") }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = onMenuToggle) {
+                DropdownMenuItem(
+                    text = { Text("标记为已听完") },
+                    leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
+                    onClick = onMarkFinished,
+                )
+                DropdownMenuItem(text = { Text("播放设置") }, onClick = onOpenSettings)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerControls(
+    modifier: Modifier,
+    bookTitle: String,
+    author: String,
+    chapter: String,
+    playerState: PlayerUiState,
+    duration: Long,
+    bookmarkCount: Int,
+    currentCue: com.shengyue.audiobook.util.SubtitleCue?,
+    onSeek: (Long) -> Unit,
+    onPlayPause: () -> Unit,
+    onRewind: () -> Unit,
+    onForward: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onSpeed: () -> Unit,
+    onSleep: () -> Unit,
+    onBookmarks: () -> Unit,
+    onChapters: () -> Unit,
+    onEqualizer: () -> Unit,
+    onCharacters: () -> Unit,
+    onSubtitles: () -> Unit,
+    subtitlesOn: Boolean,
+    compact: Boolean,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            bookTitle,
+            style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (author.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            chapter,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(18.dp))
+        var dragPosition by remember { mutableStateOf<Long?>(null) }
+        val shownPosition = dragPosition ?: playerState.positionMs
+        Slider(
+            value = if (duration > 0) (shownPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+            onValueChange = { fraction -> dragPosition = (fraction * duration).toLong() },
+            onValueChangeFinished = {
+                dragPosition?.let(onSeek)
+                dragPosition = null
+            },
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(TimeFormat.format(shownPosition), style = MaterialTheme.typography.labelSmall)
+            Text(TimeFormat.format(duration), style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onRewind) { Icon(Icons.Rounded.FastRewind, "后退15秒", Modifier.size(30.dp)) }
+            IconButton(onClick = onPrev) { Icon(Icons.Rounded.SkipPrevious, "上一文件", Modifier.size(30.dp)) }
+            FilledIconButton(onClick = onPlayPause, modifier = Modifier.size(76.dp), shape = CircleShape) {
+                Icon(
+                    if (playerState.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    "播放/暂停",
+                    modifier = Modifier.size(42.dp),
+                )
+            }
+            IconButton(onClick = onNext) { Icon(Icons.Rounded.SkipNext, "下一文件", Modifier.size(30.dp)) }
+            IconButton(onClick = onForward) { Icon(Icons.Rounded.FastForward, "前进30秒", Modifier.size(30.dp)) }
+        }
+        Spacer(Modifier.height(14.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 4,
+        ) {
+            ControlChip({ Icon(Icons.Rounded.Speed, null, Modifier.size(17.dp)) }, String.format("%.2fx", playerState.speed), onSpeed)
+            ControlChip({ Icon(Icons.Rounded.Bedtime, null, Modifier.size(17.dp)) }, if (playerState.sleepEndAt != 0L) "定时中" else "定时", onSleep)
+            ControlChip({ Icon(Icons.Rounded.Bookmark, null, Modifier.size(17.dp)) }, "书签 $bookmarkCount", onBookmarks)
+            ControlChip({ Icon(Icons.Rounded.FormatListBulleted, null, Modifier.size(17.dp)) }, "章节", onChapters)
+            ControlChip({ Icon(Icons.Rounded.GraphicEq, null, Modifier.size(17.dp)) }, "均衡器", onEqualizer)
+            ControlChip({ Icon(Icons.Rounded.Groups, null, Modifier.size(17.dp)) }, "人物", onCharacters)
+            ControlChip({ Icon(Icons.Rounded.Subtitles, null, Modifier.size(17.dp)) }, if (subtitlesOn) "字幕开" else "字幕关", onSubtitles)
+        }
+        if (currentCue != null) {
+            Spacer(Modifier.height(16.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    currentCue.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ControlChip(icon: @Composable () -> Unit, label: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             icon()
@@ -347,7 +449,7 @@ private fun SpeedDialog(current: Float, onDismiss: () -> Unit, onSelect: (Float)
                     valueRange = 0.5f..3f,
                     steps = 49,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), maxItemsInEachRow = 4) {
                     listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f).forEach { preset ->
                         TextButton(onClick = { value = preset }) { Text("${preset}x") }
                     }
@@ -370,7 +472,7 @@ private fun SleepDialog(
         onDismissRequest = onDismiss,
         title = { Text("睡眠定时") },
         text = {
-            Column {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Text("到点后声音会慢慢淡出并暂停播放。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 listOf(5, 10, 15, 20, 30, 45, 60, 90).forEach { minutes ->
@@ -401,7 +503,7 @@ private fun ChaptersDialog(
         onDismissRequest = onDismiss,
         title = { Text("章节") },
         text = {
-            LazyColumn(Modifier.height(400.dp)) {
+            LazyColumn(Modifier.heightIn(max = 400.dp)) {
                 items(chapters) { chapter ->
                     DropdownMenuItem(
                         text = {
@@ -439,7 +541,7 @@ private fun BookmarksDialog(
             if (bookmarks.isEmpty()) {
                 Text("还没有书签。播放时点击书签按钮即可添加。")
             } else {
-                LazyColumn(Modifier.height(380.dp)) {
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     items(bookmarks) { bookmark ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             DropdownMenuItem(
@@ -447,10 +549,7 @@ private fun BookmarksDialog(
                                 text = {
                                     Column {
                                         Text(bookmark.title, maxLines = 1)
-                                        Text(
-                                            "文件 ${bookmark.fileIndex + 1} · ${TimeFormat.format(bookmark.positionMs)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
+                                        Text("文件 ${bookmark.fileIndex + 1} · ${TimeFormat.format(bookmark.positionMs)}", style = MaterialTheme.typography.bodySmall)
                                     }
                                 },
                                 onClick = { onSelect(bookmark) },
@@ -506,7 +605,7 @@ private fun CharactersDialog(
                 }
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("备注") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.height(300.dp)) {
+                LazyColumn(Modifier.heightIn(max = 300.dp)) {
                     items(characters) { character ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -562,3 +661,5 @@ private fun EqualizerDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
     )
 }
+
+

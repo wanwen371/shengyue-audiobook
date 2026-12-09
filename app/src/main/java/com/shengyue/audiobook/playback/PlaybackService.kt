@@ -121,9 +121,20 @@ class PlaybackService : MediaLibraryService() {
                 sessionStartPosition = player.currentPosition
             }
 
+            /**
+             * 记录当前倍速。
+             *
+             * 之前 currentSpeed 声明后从未赋值，导致 2× 播放时统计只记一半时长、
+             * sessions.speed 恒为 1.0。倍速变化时同步更新即可。
+             */
+            override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+                currentSpeed = playbackParameters.speed
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 val container = (application as AudiobookApp).container
                 if (isPlaying) {
+                    currentSpeed = player.playbackParameters.speed
                     maybeAutoRewind()
                     sessionStartedAt = System.currentTimeMillis()
                     sessionStartPosition = player.currentPosition
@@ -177,7 +188,9 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_PLAY_PAUSE -> if (player.isPlaying) player.pause() else player.play()
+            // 与 PlayerController 共用 PlayPauseAction：小组件在 ENDED/IDLE 下也能正确重播或 prepare，
+            // 不再出现“播完后点小组件播放键没有反应”。
+            ACTION_PLAY_PAUSE -> PlayPauseAction.toggle(player)
             ACTION_REWIND -> player.seekTo((player.currentPosition - 15_000).coerceAtLeast(0))
             ACTION_FORWARD -> player.seekTo((player.currentPosition + 30_000).coerceAtMost(player.duration.coerceAtLeast(0)))
         }

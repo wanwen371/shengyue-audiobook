@@ -54,6 +54,10 @@ class PlayerController(context: Context) {
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
+    /** playBook 幂等窗口：记录上一次真正起播的书籍与时间戳。 */
+    private var lastPlayBookId = 0L
+    private var lastPlayBookAt = 0L
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             publish(player)
@@ -101,7 +105,10 @@ class PlayerController(context: Context) {
         val index = mediaId?.substringAfter(':')?.toIntOrNull() ?: 0
         _state.value = PlayerUiState(
             connected = true,
-            playing = player.isPlaying,
+            // 统一由 PlayPauseAction 判定，避免 App 内与小组件两份逻辑漂移：
+            // 缓冲期 isPlaying 为 false 会让图标显示“播放”而实际已发出 play 意图，
+            // ENDED/IDLE 时 playWhenReady 仍可能为 true，展示“暂停”会诱导反复点击。
+            playing = PlayPauseAction.isPlayIntentActive(player),
             bookId = bookId,
             fileIndex = index,
             title = player.mediaMetadata.title?.toString().orEmpty(),
@@ -115,9 +122,15 @@ class PlayerController(context: Context) {
         )
     }
 
-    fun playBook(book: BookEntity, files: List<BookFileEntity>, startFileIndex: Int = book.currentFileIndex, startPositionMs: Long = book.currentPositionMs) {
-        val c = controller ?: return
-        if (files.isEmpty()) return
+    fun playBook(book: BookEntity, files: List<BookFileEntity>, startFileIndex: Int = book.currentFileIndex, startPositionMs: Long = book.currentPositionMs): Boolean {
+        val c = controller ?: return false
+        if (files.isEmpty()) return false
+        // 请求级幂等：双击书卡或两个 PlayerViewModel 同时起播时，只允许一次真正 setMediaItems，
+        // 否则先 setMediaItems+play 的实例会被后来的实例重置队列，听感上就是“从头重启”。
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (book.id == lastPlayBookId && now - lastPlayBookAt < 800L) return false
+        lastPlayBookId = book.id
+        lastPlayBookAt = now
         val items = files.map { file ->
             MediaItem.Builder()
                 .setUri(file.uri)
@@ -136,11 +149,16 @@ class PlayerController(context: Context) {
         c.setPlaybackSpeed(book.playbackSpeed.coerceIn(0.5f, 3.0f))
         c.prepare()
         c.play()
+        // 返回 true 表示本次真正发起了起播；调用方据此决定是否置“只自动起播一次”门闩。
+        return true
     }
 
     fun playPause() {
         val c = controller ?: return
-        if (c.isPlaying) c.pause() else c.play()
+        // 这里不做时间窗去抖：连点“暂停→播放”是合法操作，按时间丢弃会表现为“点了没反应”。
+        // 重复播放的真正根因（重复导航 + 重复 playBook）已在导航层与 playBook 幂等层解决。
+        // 具体分支与桌面小组件共用 PlayPauseAction，保证两条入口行为一致。
+        PlayPauseAction.toggle(c)
     }
 
     fun play() {

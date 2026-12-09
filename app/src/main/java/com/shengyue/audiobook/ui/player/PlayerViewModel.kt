@@ -15,11 +15,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
+import android.provider.DocumentsContract
 
 data class PlayerScreenState(
     val book: BookEntity? = null,
@@ -39,6 +42,9 @@ class PlayerViewModel(
     private val bookId: Long,
 ) : ViewModel() {
     private val subtitles = MutableStateFlow<List<SubtitleCue>>(emptyList())
+
+    /** 自动起播一次性门闩：必须在 init 之前初始化，防止回调把门闩重置。 */
+    private var autoStarted = false
 
     val state: StateFlow<PlayerScreenState> = combine(
         container.library.observeBook(bookId),
@@ -63,13 +69,17 @@ class PlayerViewModel(
 
     init {
         viewModelScope.launch {
-            container.library.observeBook(bookId).collect { book ->
-                if (book == null) return@collect
-                val current = container.player.state.value
-                if (current.bookId != book.id) {
-                    val files = container.library.files(book.id)
-                    container.player.playBook(book, files)
-                }
+            // 等 MediaController 连接完成再起播：connect() 未完成时 playBook 会因 controller==null
+            // 直接返回，若此时已置门闩，该页将永远不自动起播（冷启动空转）。
+            container.player.state.first { it.connected }
+            val book = container.library.observeBook(bookId).first { true } ?: return@launch
+            // 一次性门闩：state 首帧更新滞后会让 current.bookId 仍为旧值，
+            // 导致重复触发 playBook 从开头重启播放。自动起播只允许发生一次。
+            if (autoStarted) return@launch
+            if (container.player.state.value.bookId != book.id) {
+                val files = withContext(Dispatchers.IO) { container.library.files(book.id) }
+                // 只有真正起播成功（playBook 返回 true）才置门闩；失败（如空文件/无 controller）允许下次重试。
+                if (container.player.playBook(book, files)) autoStarted = true
             }
         }
         viewModelScope.launch {
@@ -96,20 +106,44 @@ class PlayerViewModel(
         if (fileIndex == lastSubtitleFile) return
         lastSubtitleFile = fileIndex
         viewModelScope.launch {
-            val files = container.library.files(bookId)
+            val files = withContext(Dispatchers.IO) { container.library.files(bookId) }
             val file = files.getOrNull(fileIndex) ?: return@launch
-            val book = container.library.book(bookId) ?: return@launch
+            val book = withContext(Dispatchers.IO) { container.library.book(bookId) } ?: return@launch
             val base = file.name.substringBeforeLast('.')
-            val folder = runCatching { DocumentFile.fromTreeUri(container.application, Uri.parse(book.uri)) }.getOrNull() ?: return@launch
-            val srt = runCatching {
-                folder.listFiles().firstOrNull {
-                    it.isFile && it.name?.endsWith(".srt", true) == true &&
-                        it.name.orEmpty().substringBeforeLast('.').contains(base, true)
-                }
-            }.getOrNull() ?: return@launch
-            val text = runCatching {
-                container.application.contentResolver.openInputStream(srt.uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull() ?: return@launch
+            // book.uri 是 buildDocumentUriUsingTree 产出的 document URI（指向本书文件夹本身），
+            // 用 DocumentFile.fromTreeUri 解析它会被当成 tree root，实际列到的是导入根目录，
+            // 于是永远找不到同目录的 .srt。改为用 DocumentsContract 直接列该 document 的子项。
+            val bookTree = withContext(Dispatchers.IO) { runCatching { Uri.parse(book.rootUri) }.getOrNull() } ?: return@launch
+            val bookDocId = withContext(Dispatchers.IO) {
+                runCatching { DocumentsContract.getDocumentId(Uri.parse(book.uri)) }.getOrNull()
+            } ?: return@launch
+            val srtUri = withContext(Dispatchers.IO) {
+                runCatching {
+                    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(bookTree, bookDocId)
+                    container.application.contentResolver.query(
+                        childrenUri,
+                        arrayOf(
+                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        ), null, null, null,
+                    )?.use { c ->
+                        var found: String? = null
+                        while (c.moveToNext()) {
+                            val name = c.getString(1).orEmpty()
+                            if (name.endsWith(".srt", true) && name.substringBeforeLast('.').contains(base, true)) {
+                                found = c.getString(0)
+                                break
+                            }
+                        }
+                        found?.let { DocumentsContract.buildDocumentUriUsingTree(bookTree, it) }
+                    }
+                }.getOrNull()
+            } ?: return@launch
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    container.application.contentResolver.openInputStream(srtUri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            } ?: return@launch
             subtitles.value = SrtParser.parse(text)
         }
     }

@@ -12,8 +12,9 @@
         android:layout_width="64dp"
         android:layout_height="64dp"
         android:contentDescription="@string/app_name"
-        android:scaleType="centerCrop"
-        android:src="@drawable/ic_launcher_foreground" />
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_book_cover"
+        android:tint="#FFF8F3EA" />
 
     <LinearLayout
         android:layout_width="0dp"
