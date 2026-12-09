@@ -21,7 +21,7 @@
 | ![空书库](docs/screenshot-home.png) |
 
 
-## 0. 本交付的假设（请先读）
+## 0. 项目说明与假设
 
 1. **目标设备是 Android 手机/平板**：原版 `minSdk=32`（Android 12L），新实现放宽到 `minSdk=26`（Android 8.0），`targetSdk=36`。
 2. **用户已有本地有声书文件**：项目不内置版权内容，也不提供下载源；需要你把自己的 `mp3/m4a/m4b/flac/opus` 等文件放进手机文件夹。
@@ -113,12 +113,13 @@ AudiobookPlayer/
 │  ├─ util/                    # 纯 Kotlin：时间/排序/CUE/SRT/自动回退
 │  └─ widget/                  # 桌面小组件
 ├─ app/src/test/               # 9 个 JVM 单测
-├─ analysis/                   # REA 证据 bundle + 关键反编译源码（仅供分析，勿随 APK 分发）
 ├─ docs/                       # 本套文档 + 截图
 ├─ build.gradle.kts
 ├─ settings.gradle.kts
 └─ gradle.properties
 ```
+
+> 本仓库是源码仓库：`analysis/`（第三方反编译分析产物）与 `dist/`（本地构建产物）不提交到 Git；APK 请从 [Releases](https://github.com/wanwen371/shengyue-audiobook/releases/latest) 下载。
 
 ## 7. 实测结果（本机）
 
@@ -141,4 +142,5 @@ AudiobookPlayer/
 - 原版功能与名称归其权利人所有，本项目与原软件权利人无隶属关系；商业分发前请自行完成法律与商标审查。
 - 第三方依赖使用其各自许可证（AndroidX/Media3/Kotlin 为 Apache-2.0；Coil 为 Apache-2.0）。
 - 本项目采用 MIT License，详见 [LICENSE](LICENSE)。
+
 
