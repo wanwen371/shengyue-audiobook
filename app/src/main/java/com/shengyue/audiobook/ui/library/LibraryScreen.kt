@@ -526,8 +526,11 @@ fun Cover(coverUri: String?, title: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun MiniPlayer(playerState: PlayerUiState, onOpen: () -> Unit, onPlayPause: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-        Column {
+    // 背景必须铺到屏幕最底部，否则导航条那 24dp 会露出页面底色，看起来像"没有贴底"。
+    // 所以 navigationBarsPadding 只加在内容上（Column），不加在 Surface 上：
+    // 加在 Surface 上会让整个面板被向上推，底部反而空出一条。
+    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.navigationBarsPadding()) {
             LinearProgressIndicator(
                 progress = {
                     if (playerState.durationMs > 0) (playerState.positionMs.toFloat() / playerState.durationMs).coerceIn(0f, 1f) else 0f
