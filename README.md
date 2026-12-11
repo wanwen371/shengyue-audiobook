@@ -2,6 +2,8 @@
 
 > 面向 Android 平台的本地有声书播放器。设计目标为在移动场景下播放设备本地的音频文件，不依赖网络、账号与云端服务。
 
+> **状态：阿尔法测试（Alpha，0.1.x）。** 当前版本尚未达到稳定发布标准，功能与数据格式可能发生变更，不建议用于生产环境或将本项目作为唯一数据副本。
+
 ---
 
 ## 目录
@@ -55,8 +57,8 @@ Audiobooks/
 |---|---|
 | 应用名 | 声阅（ShengYue） |
 | 包名 | `com.shengyue.audiobook` |
-| versionName | 1.0.2 |
-| versionCode | 3 |
+| versionName | 0.1.3（阿尔法测试） |
+| versionCode | 4 |
 | minSdk | 26（Android 8.0） |
 | targetSdk / compileSdk | 36 |
 | 声明权限 | `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`WAKE_LOCK`、`POST_NOTIFICATIONS`、`MODIFY_AUDIO_SETTINGS` |

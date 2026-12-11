@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shengyue.audiobook.BuildConfig
 import com.shengyue.audiobook.util.TimeFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -240,7 +241,24 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 
                     item {
                         SettingsSection("关于") {
-                            Text("声阅有声书 1.0.0", style = MaterialTheme.typography.titleMedium)
+                            // 版本号取自 BuildConfig，不再硬编码：硬编码会与 build.gradle.kts
+                            // 中的 versionName 形成双源，此前即因两者不一致导致界面显示错误版本。
+                            Text(
+                                "声阅有声书 ${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                "阿尔法测试版 · Alpha",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            Text(
+                                "当前处于阿尔法测试阶段，功能与数据格式可能发生变更，请勿用于生产环境或唯一数据副本。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
                             Text(
                                 "现代重制版：Kotlin + Jetpack Compose + Media3。音频与阅读数据仅保存在本机，不上传服务器。",
                                 style = MaterialTheme.typography.bodySmall,
