@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌面播放控制小组件。
+  * minWidth/minHeight：按系统 70dp/格、减 30dp 内边距的公式，250dp≈4 格宽、110dp≈2 格高，
+    正好容纳「封面 64dp + 标题 + 三个 40dp 按钮」的横向布局，不裁切。
+  * resizeMode="horizontal|vertical"：桌面允许用户拉伸，布局用 weight 自适应。
+  * updatePeriodMillis：系统对 AppWidget 的最小刷新周期就是 30 分钟（更小的值会被静默钳到
+    1800000），所以这里已经是"最省电"的取值。它只作为兜底——App 内真正的刷新靠
+    PlayerWidgetProvider.refresh() 主动调用 AppWidgetManager 更新，不依赖这个周期。
+  * targetCellWidth/targetCellHeight、description 是 API 31+ 的属性，旧系统解析时直接忽略，
+    不会影响 minSdk 26。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_label"
+    android:initialLayout="@layout/widget_player"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

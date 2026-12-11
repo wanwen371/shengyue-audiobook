@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      说明：Compose 界面里的中文文案目前是内联字面量（约 300+ 处，分布在 ui/ 下的多个文件）。
+      大规模抽取属于纯重构、不改变任何行为，且 ui/ 目录正在被其他 Agent 并行修改，
+      现在动会制造大面积冲突，因此本次只补齐「真正影响系统界面显示」的字符串：
+      app_name（桌面图标名）、widget_label（小组件选择器里的名字），
+      以及 widget 三个按钮的无障碍描述（RemoteViews 的 contentDescription 只能引用资源）。
+    -->
+    <string name="app_name">声阅有声书</string>
+
+    <!-- 桌面小组件在「添加小组件」列表里显示的名字 -->
+    <string name="widget_label">声阅播放控制</string>
+
+    <string name="widget_play_pause">播放/暂停</string>
+    <string name="widget_rewind">后退</string>
+    <string name="widget_forward">前进</string>
+</resources>
