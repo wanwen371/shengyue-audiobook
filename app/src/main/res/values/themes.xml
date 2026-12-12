@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+      冷启动第一帧的主题。窗口背景必须与 Compose 侧 ShengYueTokens.Canvas 完全一致
+      （#F5F6F2），否则 Compose 首帧组合完成前会闪一下父主题的默认底色。
+      值抽在 colors.xml 的 window_background 里，深色值由 values-night/colors.xml 覆盖；
+      两个 themes.xml 只引用同一个名字，避免「改了一处、漏了另一处」造成深浅不一致。
+      windowLightStatusBar / windowLightNavigationBar：浅色背景上图标必须是深色，
+      否则状态栏的时钟、电量在米白底上几乎看不见。values-night 里对应改成 false。
+
+      关于 tools:targetApi="o_mr1"：windowLightNavigationBar 与
+      windowLayoutInDisplayCutoutMode 都是 API 27 才引入的属性，而 minSdk = 26。
+      在 26 上系统解析主题时会忽略这两项（不崩、只是不生效），因此保留在同一个 style 里
+      是安全的；targetApi 只是把 lint 的 NewApi 判定按"已知并接受"处理。
+      不拆 values-v27/ 的原因：限定目录里的同名 style 会整体替换而非合并，
+      一旦漏写任何一项（windowBackground / statusBarColor…）就会在 27+ 上丢配置，
+      代价远大于 26 上这两个属性无效。
+    -->
+    <style name="Theme.ShengYue" parent="android:Theme.Material.Light.NoActionBar" tools:targetApi="o_mr1">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <!-- 与 MainActivity 的 enableEdgeToEdge() 对齐：刘海区域先按 shortEdges 布局，
+             避免系统栏先按非 edge-to-edge 排一次再跳变 -->
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

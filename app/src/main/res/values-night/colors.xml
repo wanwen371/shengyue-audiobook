@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      深色限定符下的同名色资源：只覆盖「值」，名字与 values/colors.xml 一一对应
+      （ic_launcher_background 刻意不覆盖——启动器图标不跟随深浅模式）。
+      少写一个名字不会报错，只会静默回退到浅色值（表现为深色下某一处颜色没跟着变），
+      因此两份文件必须同步增删。
+    -->
+    <color name="window_background">#FF0E1412</color>
+
+    <!-- 小组件在深色模式下压暗背景、保留米白文字，保证与深色主题的观感一致且对比度足够。 -->
+    <color name="widget_background">#FF14201C</color>
+    <color name="widget_text_primary">#FFF3F6F2</color>
+    <color name="widget_text_secondary">#CCD5DEDA</color>
+</resources>

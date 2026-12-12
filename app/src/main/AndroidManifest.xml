@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!--
+      application 级别补充说明（本次审查确认项）：
+      * android:allowBackup="false" —— 备份已整体关闭，因此不需要 android:dataExtractionRules /
+        android:fullBackupContent：dataExtractionRules 只决定「备份哪些内容」，在备份被禁用时
+        对 targetSdk 33+ 不产生任何行为差异。
+      * android:localeConfig 未声明 —— 需要新增 res/xml/locales_config.xml（本次改动范围外），
+        且当前 App 只有一套默认中文文案、没有 values-xx 翻译，声明后系统语言选择列表会出现
+        空项。等真正做多语言时再加。
+      * android:enableOnBackInvokedCallback="true" —— targetSdk 36 上系统已默认启用预测性返回，
+        显式写出来是为了在 targetSdk 回退时行为不回退；Navigation-Compose 2.9 与
+        ComponentActivity 1.10 均已适配 OnBackInvokedCallback，无需额外代码改动。
+    -->
+    <application
+        android:name=".AudiobookApp"
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ShengYue">
+
+        <!--
+          Android Auto 媒体声明。
+          官方文档（training/cars/media/auto）明确要求该 meta-data 挂在 <application> 上；
+          原配置把它写在 <service> 里，Android Auto 扫描不到，车机端不会出现本应用。
+          这是本次审查发现的一个真实功能缺陷，已上移。
+        -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.ShengYue">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          PlaybackService 必须 exported="true"：
+          * 系统媒体控件（SystemUI）、蓝牙 AVRCP、Android Auto 都是**其他进程**的 MediaController，
+            只有导出的 MediaSessionService 才能被它们发现并连接；改成 false 会直接让通知栏/车机/
+            蓝牙耳机上的播放键失效。
+          * 不能加 android:permission：系统媒体组件用的是 framework 签名，加自定义权限会把
+            SystemUI 与 Auto 一起挡在门外，这是 Media3 官方明确不建议的做法。
+          * 真正的收敛点在代码里：MediaLibrarySession.Callback.onConnect 应当对
+            !controller.isTrusted 的控制器裁剪可用命令（当前实现对所有控制器放开了全部
+            会话命令 + 自定义睡眠定时命令）。该文件在 java/ 目录、属于其他 Agent 的写入范围，
+            本次仅记录，建议后续在 onConnect 里按 isTrusted 收紧。
+        -->
+        <!--
+          android:foregroundServiceType 是 API 28 引入的属性，minSdk 为 26：26/27 上系统会忽略它
+          （startForeground 仍然可用，只是不参与 Android 14 的前台服务类型校验）。
+          tools:targetApi 只是把 lint 的 UnusedAttribute 判定按"已知并接受"处理，
+          与 values/themes.xml 里 windowLightNavigationBar 的处理方式一致，不会改变运行时行为。
+        -->
+        <service
+            android:name=".playback.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback"
+            tools:targetApi="p">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+            <!--
+              MEDIA_PLAY_FROM_SEARCH：Android 的媒体搜索协议。没有它，Google Assistant /
+              Android Auto 的「播放某本书」语音指令会找不到本应用，lint 也会报
+              MissingIntentFilterForMediaSearch。PlaybackService 已实现 onPlaybackResumption
+              与媒体库浏览，接上这个 action 才能被系统的语音/搜索入口发现。
+            -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
+        <!--
+          AppWidgetProvider 改为 exported="false"：
+          * 原配置 exported="true" 且没有任何权限保护，任意第三方 App 都可以用显式 Intent
+            直接给这个 receiver 发广播（或伪造 PendingIntent），暴露了一个无用的攻击面。
+          * 不需要导出也能工作：APPWIDGET_UPDATE 由 system_server 通过 AppWidgetManager 下发，
+            属于系统显式广播，不受 exported 限制；桌面（launcher）通过 AppWidgetHost 与
+            system_server 通信，从不直接给本 receiver 发广播。
+          * 真正的播放控制走 PendingIntent.getService -> PlaybackService，与 receiver 的
+            exported 无关，功能不受影响。
+        -->
+        <receiver
+            android:name=".widget.PlayerWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/player_widget_info" />
+        </receiver>
+    </application>
+</manifest>
