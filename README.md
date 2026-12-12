@@ -57,7 +57,7 @@ Audiobooks/
 |---|---|
 | 应用名 | 声阅（ShengYue） |
 | 包名 | `com.shengyue.audiobook` |
-| versionName | 0.1.3（阿尔法测试） |
+| versionName | 0.1.4（阿尔法测试） |
 | versionCode | 4 |
 | minSdk | 26（Android 8.0） |
 | targetSdk / compileSdk | 36 |
