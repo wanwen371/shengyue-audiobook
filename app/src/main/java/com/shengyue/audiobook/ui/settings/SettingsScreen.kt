@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -43,6 +45,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,7 +121,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                     // 视觉规范 §3：设置页内容最大 720dp 并居中，
                     // 否则平板上「主题」一行会横跨整屏，开关跑到最右边
                     modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight(),
-                    contentPadding = PaddingValues(start = side, end = side, top = 12.dp, bottom = 48.dp),
+                    contentPadding = PaddingValues(start = side, end = side, top = 12.dp, bottom = 120.dp),
                 ) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -405,20 +408,27 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    // 视觉规范 §3：间距必须是 4dp 的倍数（原来的 18/10 不在 4dp 网格上）
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
-            // 让 TalkBack 能把分区标题当标题跳读
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+                .semantics { heading() },
         )
-        Spacer(Modifier.height(8.dp))
-        Column(content = content)
-        Spacer(Modifier.height(8.dp))
-        // 视觉规范 §1/§5：分区之间用 outlineVariant 发丝线，不用大圆角卡片
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(4.dp))
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                content = content,
+            )
+        }
     }
 }
 

@@ -1,6 +1,13 @@
 package com.shengyue.audiobook.ui.player
 
 import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
@@ -43,6 +50,8 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -60,6 +69,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -78,6 +88,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -209,7 +220,15 @@ fun PlayerScreen(
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
     var showAddBookmark by rememberSaveable { mutableStateOf(false) }
     var showSubtitles by rememberSaveable { mutableStateOf(true) }
+    var showToolsSheet by rememberSaveable { mutableStateOf(false) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
+    val pickCoverLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.updateCover(uri)
+        }
+    }
 
     val book = state.book
     // 进度条必须按「当前文件」的时长算比例，不能用整本书的总时长：
@@ -287,7 +306,7 @@ fun PlayerScreen(
         }
         // 宽屏左右两栏权重 0.9 : 1.1，扣掉两侧 gutter 和 48dp 栏间距后左栏约占 45%
         val wideCoverSide = minOf((maxWidth - gutter * 2 - 48.dp) * 0.45f, CoverMaxSide)
-        val compactCoverSide = minOf((maxWidth - gutter * 2) * 0.75f, CoverMaxSide)
+        val compactCoverSide = minOf((maxWidth - gutter * 2) * 0.62f, 240.dp)
 
         // 视觉规范 §3：播放器内容最大 1200dp 并居中。不限制时超宽窗口（桌面模式/折叠屏展开）
         // 会把控制区拉满整屏，时间标签被推到屏幕两端。
@@ -301,17 +320,20 @@ fun PlayerScreen(
                 menuOpen = menuOpen,
                 onMenuToggle = { menuOpen = !menuOpen },
                 onMenuDismiss = { menuOpen = false },
+                onPickCover = { menuOpen = false; pickCoverLauncher.launch("image/*") },
                 onMarkFinished = { viewModel.markFinished(); menuOpen = false },
                 onOpenSettings = { onOpenSettings(); menuOpen = false },
             )
             if (wide) {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = gutter, vertical = 12.dp),
+                    Modifier.fillMaxSize().padding(start = gutter, end = gutter, top = 12.dp, bottom = 96.dp),
                     horizontalArrangement = Arrangement.spacedBy(48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(0.9f), contentAlignment = Alignment.Center) {
+                    Column(Modifier.weight(0.9f), horizontalAlignment = Alignment.CenterHorizontally) {
                         PlayerCover(book?.coverUri, book?.title.orEmpty(), Modifier.size(wideCoverSide))
+                        Spacer(Modifier.height(16.dp))
+                        AcousticWaveform(playing = playerState.playing)
                     }
                     PlayerControls(
                         // 高度不够（如 200% 字体缩放）时右栏可滚动，避免底部 Chip 被裁掉
@@ -328,6 +350,7 @@ fun PlayerScreen(
                         playError = playerState.error,
                         subtitlesOn = showSubtitles,
                         compact = false,
+                        onOpenTools = { showToolsSheet = true },
                         actions = actions,
                     )
                 }
@@ -336,9 +359,11 @@ fun PlayerScreen(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = gutter),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(4.dp))
                     PlayerCover(book?.coverUri, book?.title.orEmpty(), Modifier.size(compactCoverSide))
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(10.dp))
+                    AcousticWaveform(playing = playerState.playing)
+                    Spacer(Modifier.height(10.dp))
                     PlayerControls(
                         modifier = Modifier.fillMaxWidth(),
                         bookTitle = book?.title.orEmpty(),
@@ -353,9 +378,10 @@ fun PlayerScreen(
                         playError = playerState.error,
                         subtitlesOn = showSubtitles,
                         compact = true,
+                        onOpenTools = { showToolsSheet = true },
                         actions = actions,
                     )
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(128.dp))
                 }
             }
         }
@@ -421,6 +447,48 @@ fun PlayerScreen(
             onAdd = { title, note -> viewModel.addBookmark(title, note); showAddBookmark = false },
         )
     }
+    if (showToolsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showToolsSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "声学与辅助",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                ToolSheetRow(
+                    icon = { Icon(Icons.Rounded.GraphicEq, null, Modifier.size(20.dp)) },
+                    title = "均衡器与音量增强",
+                    subtitle = "5 段频率调节",
+                    onClick = { showToolsSheet = false; actions.equalizer() },
+                )
+                ToolSheetRow(
+                    icon = { Icon(Icons.Rounded.Groups, null, Modifier.size(20.dp)) },
+                    title = "人物表",
+                    subtitle = "记录书中的角色与关系",
+                    onClick = { showToolsSheet = false; actions.characters() },
+                )
+                ToolSheetRow(
+                    icon = { Icon(Icons.Rounded.Subtitles, null, Modifier.size(20.dp)) },
+                    title = "字幕与文稿",
+                    subtitle = when {
+                        !showSubtitles -> "已关闭 · 点击开启"
+                        subtitleMissing -> "当前音频暂无内嵌或同名字幕"
+                        else -> "已开启 · 随播放同步显示"
+                    },
+                    onClick = { actions.subtitles() },
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -457,6 +525,7 @@ private fun PlayerTopBar(
     menuOpen: Boolean,
     onMenuToggle: () -> Unit,
     onMenuDismiss: () -> Unit,
+    onPickCover: () -> Unit,
     onMarkFinished: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -481,6 +550,11 @@ private fun PlayerTopBar(
             IconButton(onClick = onMenuToggle) { Icon(Icons.Rounded.MoreVert, "更多") }
             // onDismiss 必须显式置 false：原来的 onMenuToggle 在"已经关闭"时会把菜单重新打开
             DropdownMenu(expanded = menuOpen, onDismissRequest = onMenuDismiss) {
+                DropdownMenuItem(
+                    text = { Text("更换封面") },
+                    leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                    onClick = onPickCover,
+                )
                 DropdownMenuItem(
                     text = { Text("标记为已听完") },
                     leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
@@ -515,6 +589,7 @@ private fun PlayerControls(
     playError: String?,
     subtitlesOn: Boolean,
     compact: Boolean,
+    onOpenTools: () -> Unit,
     actions: PlayerActions,
 ) {
     // 只看连接状态：playBook 之前 itemCount 短暂为 0，用 itemCount 判断会让按钮闪一下变灰。
@@ -552,7 +627,7 @@ private fun PlayerControls(
                 )
             }
         }
-        Spacer(Modifier.height(if (compact) 16.dp else 24.dp))
+        Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
         ProgressSection(
             positionMs = playerState.positionMs,
             durationMs = duration,
@@ -569,20 +644,16 @@ private fun PlayerControls(
             onPrev = actions.previous,
             onNext = actions.next,
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
         QuickActionsRow(
             speed = playerState.speed,
             sleepLabel = sleepChipLabel(playerState.sleepEndAt),
             bookmarkCount = bookmarkCount,
-            subtitlesOn = subtitlesOn,
-            subtitleMissing = subtitleMissing,
             onSpeed = actions.speed,
             onSleep = actions.sleep,
             onBookmarks = actions.bookmarks,
             onChapters = actions.chapters,
-            onEqualizer = actions.equalizer,
-            onCharacters = actions.characters,
-            onSubtitles = actions.subtitles,
+            onOpenTools = onOpenTools,
         )
         SubtitlePanel(cueText = currentCue?.text)
     }
@@ -729,64 +800,162 @@ private fun TransportRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AcousticWaveform(playing: Boolean) {
+    val heights = listOf(0.45f, 0.75f, 1.0f, 0.6f, 0.9f, 0.55f, 0.7f)
+    val transition = rememberInfiniteTransition(label = "waveform")
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.height(18.dp),
+    ) {
+        heights.forEachIndexed { idx, peak ->
+            val factor by transition.animateFloat(
+                initialValue = 0.28f,
+                targetValue = peak,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 520 + idx * 90),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "bar-$idx",
+            )
+            val ratio = if (playing) factor else 0.25f
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height(16.dp * ratio)
+                    .clip(CircleShape)
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (playing) 0.85f else 0.35f),
+                    ),
+            )
+        }
+    }
+}
+
 @Composable
 private fun QuickActionsRow(
     speed: Float,
     sleepLabel: String,
     bookmarkCount: Int,
-    subtitlesOn: Boolean,
-    subtitleMissing: Boolean,
     onSpeed: () -> Unit,
     onSleep: () -> Unit,
     onBookmarks: () -> Unit,
     onChapters: () -> Unit,
-    onEqualizer: () -> Unit,
-    onCharacters: () -> Unit,
-    onSubtitles: () -> Unit,
+    onOpenTools: () -> Unit,
 ) {
-    // 顺序固定：速度 → 定时 → 书签 → 章节 → 均衡器 → 人物 → 字幕（视觉规范 §6）
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        maxItemsInEachRow = 4,
-    ) {
-        ControlChip({ Icon(Icons.Rounded.Speed, null, Modifier.size(16.dp)) }, formatSpeed(speed), onSpeed)
-        ControlChip({ Icon(Icons.Rounded.Bedtime, null, Modifier.size(16.dp)) }, sleepLabel, onSleep)
-        ControlChip({ Icon(Icons.Rounded.Bookmark, null, Modifier.size(16.dp)) }, "书签 $bookmarkCount", onBookmarks)
-        ControlChip({ Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, null, Modifier.size(16.dp)) }, "章节", onChapters)
-        ControlChip({ Icon(Icons.Rounded.GraphicEq, null, Modifier.size(16.dp)) }, "均衡器", onEqualizer)
-        ControlChip({ Icon(Icons.Rounded.Groups, null, Modifier.size(16.dp)) }, "人物", onCharacters)
-        // 字幕 Chip 兼作空状态提示：开着但确认没有 .srt 时显示"无字幕"，
-        // 否则用户会一直点它、以为开关坏了（原来这里没有任何反馈）。
-        ControlChip(
-            { Icon(Icons.Rounded.Subtitles, null, Modifier.size(16.dp)) },
-            when {
-                !subtitlesOn -> "字幕关"
-                subtitleMissing -> "无字幕"
-                else -> "字幕开"
-            },
-            onSubtitles,
-        )
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DockActionTile(
+                modifier = Modifier.weight(1f),
+                icon = { Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
+                value = formatSpeed(speed),
+                label = "语速",
+                onClick = onSpeed,
+            )
+            DockActionTile(
+                modifier = Modifier.weight(1f),
+                icon = { Icon(Icons.Rounded.Bedtime, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
+                value = sleepLabel,
+                label = "定时",
+                onClick = onSleep,
+            )
+            DockActionTile(
+                modifier = Modifier.weight(1f),
+                icon = { Icon(Icons.Rounded.Bookmark, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
+                value = "$bookmarkCount",
+                label = "书签",
+                onClick = onBookmarks,
+            )
+            DockActionTile(
+                modifier = Modifier.weight(1f),
+                icon = { Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
+                value = "目录",
+                label = "章节",
+                onClick = onChapters,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        TextButton(
+            onClick = onOpenTools,
+            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+        ) {
+            Text(
+                "均衡器 · 人物 · 字幕",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Rounded.KeyboardArrowUp,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @Composable
-private fun ControlChip(icon: @Composable () -> Unit, label: String, onClick: () -> Unit) {
+private fun DockActionTile(
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit,
+    value: String,
+    label: String,
+    onClick: () -> Unit,
+) {
     Surface(
         onClick = onClick,
-        // 圆角 10dp（视觉规范 §4：按钮/Chip 档），命中区 48dp（§8 优先值）
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.defaultMinSize(minHeight = 62.dp),
     ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
             icon()
-            Spacer(Modifier.width(8.dp))
-            // Chip 内部字号固定 12sp/500，不随 body 缩放乱变；语义上整块合并成"标签+按钮"
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Spacer(Modifier.height(4.dp))
+            Text(value, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolSheetRow(
+    icon: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            icon()
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

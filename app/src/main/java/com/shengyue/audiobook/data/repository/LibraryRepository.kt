@@ -149,6 +149,31 @@ class LibraryRepository(
 
     fun observeBook(id: Long): Flow<BookEntity?> = bookDao.observeById(id)
 
+    /** 手动选取封面图片：复制到应用私有 covers 目录并更新数据库记录。 */
+    suspend fun setCustomCover(bookId: Long, sourceUri: Uri): String? = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, "covers").apply { mkdirs() }
+        val out = File(dir, "custom_${bookId}_${System.currentTimeMillis()}.jpg")
+        val copied = runCatching {
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                FileOutputStream(out).use { output -> input.copyTo(output) }
+                true
+            } ?: false
+        }.getOrDefault(false)
+        if (!copied || !out.exists() || out.length() == 0L) {
+            runCatching { out.delete() }
+            return@withContext null
+        }
+        val uriStr = Uri.fromFile(out).toString()
+        bookDao.updateCover(bookId, uriStr)
+        // 清理同一本书旧的手动封面文件，避免堆积
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith("custom_${bookId}_") && file.name != out.name) {
+                runCatching { file.delete() }
+            }
+        }
+        uriStr
+    }
+
     suspend fun book(id: Long): BookEntity? = bookDao.getById(id)
 
     fun observeFiles(bookId: Long): Flow<List<BookFileEntity>> = bookFileDao.observeForBook(bookId)

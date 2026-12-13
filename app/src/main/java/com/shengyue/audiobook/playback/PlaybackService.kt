@@ -201,7 +201,7 @@ class PlaybackService : MediaLibraryService() {
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC) // 使用 MUSIC 类型让短通知触发自动降低音量(duck)而非暂停重启
                     .build(),
                 true,
             )
