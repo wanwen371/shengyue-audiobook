@@ -1,0 +1,43 @@
+# Gradle / Android
+.gradle/
+.kotlin/
+build/
+app/build/
+# local.properties 里是本机 SDK 路径，每台机器都不同，绝不提交
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 签名材料，绝不提交
+keystore.properties
+*.jks
+*.keystore
+
+# 构建产物 / 本地临时文件
+dist/
+*.apk
+*.aab
+*.idsig
+*.hprof
+
+# JVM 崩溃日志 / lint 报告（CI 上单独上传 artifact）
+hs_err_pid*.log
+replay_pid*.log
+lint-results*.html
+lint-results*.xml
+lint-results*.sarif
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 编辑器
+.vscode/
+*.swp
+*~
+
+# 注意：gradle/wrapper/gradle-wrapper.jar 必须提交，
+# 否则 ./gradlew 在干净环境里无法启动；这里不要加 *.jar 之类的通配忽略。

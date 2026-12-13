@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      只保留自适应图标背景色。Manifest 的 android:icon/@mipmap/ic_launcher 已核实存在：
+      res/mipmap-anydpi-v26/ic_launcher.xml 与 ic_launcher_round.xml 都是 adaptive-icon，
+      前景指向 @drawable/ic_launcher_foreground，minSdk 26 覆盖了 adaptive-icon 的全部要求，
+      因此不需要再补 mipmap-*dpi 的 PNG 兜底，启动器图标不会缺失。
+    -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+
+    <!--
+      冷启动第一帧的窗口底色，必须与 Compose 侧 ShengYueTokens.Canvas（#F5F6F2）一致，
+      否则 Compose 首帧组合完成前会闪一下父主题的默认底色。
+      原先以字面量写在 values/themes.xml 与 values-night/themes.xml 两处，值不同容易改漏一处；
+      本轮 res 范围内已有 values-night/colors.xml，改为按名字引用，
+      「同一语义色只有一处定义」——深浅两套只改值。
+    -->
+    <color name="window_background">#FFF5F6F2</color>
+
+    <!--
+      桌面小组件的配色。之前 widget_player.xml 里直接写死 #2F5D50 / #FFF8F3EA，
+      小组件在深色主题下与应用内视觉完全不同步（docs/08 的 B-13）。
+      抽成命名资源后由 values-night/colors.xml 覆盖，桌面在系统深浅模式切换时会重新
+      拉取一次 RemoteViews，配色随之更新；两套文件里必须保持「同名同数量」，
+      只有值不同——漏掉任何一个名字都会回退到 values/ 的值，表现为只有部分颜色变。
+    -->
+    <color name="widget_background">#FF2F5D50</color>
+    <color name="widget_text_primary">#FFF8F3EA</color>
+    <color name="widget_text_secondary">#CCF8F3EA</color>
+</resources>

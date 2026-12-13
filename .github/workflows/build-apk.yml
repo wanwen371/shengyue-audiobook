@@ -1,0 +1,144 @@
+name: 构建 APK
+
+# 手动触发，构建可安装的 APK 并作为 artifact 上传；
+# 若填写 version 参数，同时创建 GitHub Release 并附加 APK。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（如 0.1.3）。填写后将创建同名 Release。留空则仅上传 artifact。'
+        required: false
+        default: ''
+      build_type:
+        description: '构建类型'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+
+      # AGP 8.10.1 不接受 JDK 21 及以上，必须使用 17。
+      - name: 配置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: 配置 Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - name: 赋予 gradlew 可执行权限
+        run: chmod +x ./gradlew
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 运行单元测试
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      # release 构建若配置了签名，则使用仓库 Secrets；否则产出未签名包。
+      # 所需 Secrets：KEYSTORE_BASE64、KEYSTORE_PASSWORD、KEY_ALIAS、KEY_PASSWORD
+      #
+      # 注意：不能在 steps.if 中引用 secrets 判断是否为空——secrets 上下文在
+      # 条件表达式中的可用性不保证，条件不成立时步骤会被静默跳过，
+      # 表现为「配了签名却产出未签名包」。改为在 shell 内判断，逻辑确定。
+      - name: 还原签名文件
+        if: ${{ inputs.build_type == 'release' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "未配置 KEYSTORE_BASE64，将产出未签名包。"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+          echo "签名配置已写入 keystore.properties。"
+
+      - name: 构建 APK
+        run: |
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          else
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          fi
+
+      # 统一产物命名，便于下载后直接辨识版本。
+      - name: 规范化产物名称
+        id: apk
+        run: |
+          set -euo pipefail
+          VERSION="${{ inputs.version }}"
+          if [ -z "$VERSION" ]; then
+            VERSION="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)"
+          fi
+          [ -n "$VERSION" ] || { echo "无法确定版本号"; exit 1; }
+
+          # 按构建类型定位目录，避免 release 与 debug 产物同时存在时取错。
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            DIR="app/build/outputs/apk/release"
+          else
+            DIR="app/build/outputs/apk/debug"
+          fi
+
+          SRC="$(find "$DIR" -maxdepth 1 -name '*.apk' | head -1)"
+          [ -n "$SRC" ] || { echo "未找到 APK：$DIR"; exit 1; }
+
+          DEST="shengyue-${VERSION}-${{ inputs.build_type }}.apk"
+          cp "$SRC" "$DEST"
+          echo "path=$DEST" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ls -lh "$DEST"
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: shengyue-${{ inputs.build_type }}-apk
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 创建 Release
+        if: ${{ inputs.version != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.apk.outputs.version }}
+          name: 声阅有声书 ${{ steps.apk.outputs.version }}
+          prerelease: true
+          files: ${{ steps.apk.outputs.path }}
+          body: |
+            声阅有声书 ${{ steps.apk.outputs.version }}
+
+            构建类型：${{ inputs.build_type }}
+            构建提交：${{ github.sha }}
+
+            当前处于阿尔法测试阶段，功能与数据格式可能发生变更，不建议用于生产环境或将本项目作为唯一数据副本。
