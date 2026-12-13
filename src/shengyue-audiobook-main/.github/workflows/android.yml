@@ -1,0 +1,95 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  # 允许在 Actions 页面手动跑一次完整校验（打 release 包时很有用）
+  workflow_dispatch:
+
+# 同一分支的新提交取消上一次还在跑的构建，避免排队浪费额度
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # 默认 6 小时太长；这个项目全量构建 + 单测 + lint 在 20 分钟内必然结束
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # JDK 17 是硬性要求：AGP 8.10 不支持 JDK 21+ 的某些内部 API，
+      # 本机用 JDK 25 跑会直接报 "25.0.3" 这种只有一句话的错误。
+      # 必须放在任何 gradle 调用之前，否则 ./gradlew 会用 runner 默认 JDK。
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # ubuntu-latest 自带 Android SDK，但版本不保证；显式安装 compileSdk 36 需要的平台，
+      # 并接受 licenses，避免首次构建卡在 license 交互上。
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      # gradlew 在 Windows 上 checkout 后可能没有可执行位（core.fileMode=false 时尤甚），
+      # 必须显式加；否则 Linux runner 上会报 "Permission denied"。
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      # setup-gradle 负责 Gradle User Home 缓存与 build-cache 读写，
+      # 配合 gradle.properties 里的 org.gradle.caching=true 才能真正命中。
+      # 不显式传 cache-read-only：该 action 的默认值已经按「非默认分支只读」处理，
+      # 自己写死 refs/heads/main 反而在默认分支改名后失效。
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # 先跑单测：它最快，失败时能立刻反馈，不用等 APK 打完。
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      # lint 单独成步：app/build.gradle.kts 里 abortOnError=false，
+      # 所以这里只产出报告、不阻塞；报告会作为 artifact 上传。
+      - name: Lint
+        run: ./gradlew :app:lintDebug --no-daemon --stacktrace
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      # 单测报告：失败时也能拿到，便于定位是哪个用例挂了
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: shengyue-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
