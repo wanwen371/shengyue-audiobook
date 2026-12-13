@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -181,8 +182,28 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Box(Modifier.fillMaxSize()) {
-                    NavHost(navController = nav, startDestination = "library") {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    bottomBar = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ShengYueBottomCapsule(
+                                current = currentTab,
+                                onSelect = navigateTab,
+                            )
+                        }
+                    },
+                ) { innerPadding ->
+                    NavHost(
+                        navController = nav,
+                        startDestination = "library",
+                        modifier = Modifier.padding(innerPadding),
+                    ) {
                         composable("library") {
                             val vm: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory(container))
                             val state by vm.state.collectAsStateWithLifecycle()
@@ -245,14 +266,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    ShengYueBottomCapsule(
-                        current = currentTab,
-                        onSelect = navigateTab,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                    )
                 }
             }
         }

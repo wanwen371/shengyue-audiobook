@@ -12,7 +12,7 @@
 2. 左侧选择 **构建 APK**，点击右侧 **Run workflow**。
 3. 填写参数：
    - `build_type`：选择 `debug`（免签名，可直接安装）或 `release`（需配置签名 Secrets）。
-   - `version`：填写 `0.1.3` 时，构建完成后会自动创建同名 Release 并附加 APK；留空则仅上传 artifact。
+   - `version`：填写 `0.1.4` 时，构建完成后会自动创建同名 Release 并附加 APK；留空则仅上传 artifact。
 4. 运行结束后，在本次运行页面底部下载 `shengyue-debug-apk`。
 
 ### 配置 release 签名（可选）
@@ -136,7 +136,7 @@ gradlew.bat :app:assembleDebug
 ## 安装
 
 ```bash
-adb install -r shengyue-0.1.3-debug.apk
+adb install -r shengyue-0.1.4-debug.apk
 ```
 
 或在手机文件管理器中点击 APK 安装。首次安装需在系统设置中允许「安装未知来源应用」。

@@ -1,7 +1,9 @@
 package com.shengyue.audiobook.ui.player
 
+import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
+import java.io.File
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -80,7 +82,6 @@ class PlayerViewModel(
     // 可能同步执行并写下 lastSubtitleFile；字段若声明在 init 之后，随后执行的
     // `= -1` 会把它覆盖回初值，表现为同一集字幕被反复解析。
     private var lastSubtitleFile = -1
-    private var cachedSrtEntries: List<Pair<String, android.net.Uri>>? = null
 
     val state: StateFlow<PlayerScreenState> = combine(
         combine(
@@ -190,9 +191,8 @@ class PlayerViewModel(
         val bookTree = runCatching { book.rootUri.toUri() }.getOrNull() ?: return emptyList()
         val bookDocId = runCatching { DocumentsContract.getDocumentId(book.uri.toUri()) }.getOrNull()
             ?: return emptyList()
-        val srtEntries = cachedSrtEntries ?: runCatching {
+        val srtUri = runCatching {
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(bookTree, bookDocId)
-            val list = ArrayList<Pair<String, android.net.Uri>>()
             container.application.contentResolver.query(
                 childrenUri,
                 arrayOf(
@@ -200,19 +200,17 @@ class PlayerViewModel(
                     DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 ), null, null, null,
             )?.use { c ->
+                var found: String? = null
                 while (c.moveToNext()) {
                     val name = c.getString(1).orEmpty()
-                    if (name.endsWith(".srt", true)) {
-                        val docId = c.getString(0) ?: continue
-                        list += name to DocumentsContract.buildDocumentUriUsingTree(bookTree, docId)
+                    if (name.endsWith(".srt", true) && name.substringBeforeLast('.').contains(base, true)) {
+                        found = c.getString(0)
+                        break
                     }
                 }
+                found?.let { DocumentsContract.buildDocumentUriUsingTree(bookTree, it) }
             }
-            list
-        }.getOrNull().orEmpty().also { cachedSrtEntries = it }
-        val srtUri = srtEntries.firstOrNull { (name, _) ->
-            name.substringBeforeLast('.').contains(base, true)
-        }?.second ?: return emptyList()
+        }.getOrNull() ?: return emptyList()
         // 必须按字节读再交给 CueParser.decode 做编码探测。
         // 之前用 bufferedReader()（固定 UTF-8）：国内字幕多为 GBK/Big5，整片乱码，
         // 表现为「字幕开关是开的、但播放页从不显示字幕」，而且不会报错。
@@ -262,15 +260,6 @@ class PlayerViewModel(
         viewModelScope.launch { container.database.characterDao().delete(character) }
     }
 
-    fun updateCover(imageUri: android.net.Uri) {
-        viewModelScope.launch {
-            val saved = container.library.setCustomCover(bookId, imageUri)
-            if (saved != null) {
-                container.player.updateCoverUri(saved)
-            }
-        }
-    }
-
     fun setSpeed(speed: Float) {
         container.player.setSpeed(speed)
         viewModelScope.launch { container.database.bookDao().updateSpeed(bookId, speed) }
@@ -288,6 +277,37 @@ class PlayerViewModel(
 
     fun markFinished() {
         viewModelScope.launch { container.database.bookDao().updateState(bookId, com.shengyue.audiobook.data.db.BookState.FINISHED) }
+    }
+
+    fun setCover(uri: Uri) {
+        viewModelScope.launch {
+            val savedUri = withContext(Dispatchers.IO) {
+                runCatching {
+                    val coversDir = File(container.application.filesDir, "covers").apply { mkdirs() }
+                    val prefix = "book_${bookId}_"
+                    coversDir.listFiles { f -> f.name.startsWith(prefix) }?.forEach { it.delete() }
+                    val dest = File(coversDir, "${prefix}${System.currentTimeMillis()}.jpg")
+                    container.application.contentResolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    } ?: return@runCatching null
+                    Uri.fromFile(dest).toString()
+                }.getOrNull()
+            } ?: return@launch
+            container.database.bookDao().updateCoverUri(bookId, savedUri)
+            container.player.updateArtworkUri(bookId, savedUri)
+        }
+    }
+
+    fun clearCover() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val coversDir = File(container.application.filesDir, "covers")
+                val prefix = "book_${bookId}_"
+                coversDir.listFiles { f -> f.name.startsWith(prefix) }?.forEach { it.delete() }
+            }
+            container.database.bookDao().updateCoverUri(bookId, null)
+            container.player.updateArtworkUri(bookId, null)
+        }
     }
 
     private companion object {

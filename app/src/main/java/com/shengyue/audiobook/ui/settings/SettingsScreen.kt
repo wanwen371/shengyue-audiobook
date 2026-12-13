@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,8 +86,18 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val roots by viewModel.roots.collectAsStateWithLifecycle()
     val totalListenedMs by viewModel.totalListenedMs.collectAsStateWithLifecycle()
     val bookCount by viewModel.bookCount.collectAsStateWithLifecycle()
+    val books by viewModel.books.collectAsStateWithLifecycle()
 
     var showSleepPicker by remember { mutableStateOf(false) }
+    var showCoverManager by remember { mutableStateOf(false) }
+    var pickingBookId by remember { mutableStateOf<Long?>(null) }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val targetId = pickingBookId
+        pickingBookId = null
+        if (uri != null && targetId != null) {
+            viewModel.setBookCover(targetId, uri)
+        }
+    }
     var showClearStats by remember { mutableStateOf(false) }
     // 待确认移除的根目录：删除根目录会连带移除该目录下的书（进度/书签一并消失），
     // 属于不可撤销操作，必须与「清空统计」一样二次确认，不能点一下就执行。
@@ -111,6 +124,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         val side = if (maxWidth < 768.dp) 20.dp else if (maxWidth > 1024.dp) 48.dp else 32.dp
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
             Box(
@@ -121,7 +135,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                     // 视觉规范 §3：设置页内容最大 720dp 并居中，
                     // 否则平板上「主题」一行会横跨整屏，开关跑到最右边
                     modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight(),
-                    contentPadding = PaddingValues(start = side, end = side, top = 12.dp, bottom = 120.dp),
+                    contentPadding = PaddingValues(start = side, end = side, top = 12.dp, bottom = 32.dp),
                 ) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -187,6 +201,30 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("添加根文件夹")
+                            }
+                            if (books.isNotEmpty()) {
+                                val customCount = books.count { it.coverUri?.contains("/covers/book_") == true }
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable { showCoverManager = true }
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("管理书籍封面", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                    Text(
+                                        if (customCount > 0) "已自定义 $customCount 本 ›" else "更换/恢复 ›",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -402,6 +440,52 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 ) { Text("移除") }
             },
             dismissButton = { TextButton(onClick = { pendingRemoveRoot = null }) { Text("取消") } },
+        )
+    }
+    if (showCoverManager) {
+        AlertDialog(
+            onDismissRequest = { showCoverManager = false },
+            title = { Text("管理书籍封面") },
+            text = {
+                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                    books.forEachIndexed { idx, book ->
+                        val isCustom = book.coverUri?.contains("/covers/book_") == true
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    book.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    if (isCustom) "已手动设置封面" else "默认封面",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isCustom) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (isCustom) {
+                                TextButton(onClick = { viewModel.clearBookCover(book.id) }) {
+                                    Text("恢复")
+                                }
+                            }
+                            TextButton(onClick = {
+                                pickingBookId = book.id
+                                coverPicker.launch(arrayOf("image/*"))
+                            }) {
+                                Text(if (isCustom) "更换" else "选图")
+                            }
+                        }
+                        if (idx < books.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showCoverManager = false }) { Text("完成") } },
         )
     }
 }

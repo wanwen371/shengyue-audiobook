@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.shengyue.audiobook.AppContainer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,6 +53,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     val keepScreenOn = state(container.settings.keepScreenOn, false)
     val roots = state(container.settings.roots, emptySet())
     val totalListenedMs = state(container.stats.totalListenedMs, 0L)
+    val books = state(container.library.books, emptyList())
     val bookCount = state(container.library.books.map { it.size }, 0)
 
     fun setTheme(value: String) = viewModelScope.launch { container.settings.setTheme(value) }
@@ -113,6 +117,38 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun clearStats() = viewModelScope.launch { container.stats.clear() }
+
+    fun setBookCover(bookId: Long, uri: Uri) = viewModelScope.launch {
+        val savedUri = withContext(Dispatchers.IO) {
+            runCatching {
+                val coversDir = File(container.application.filesDir, "covers").apply { mkdirs() }
+                val prefix = "book_${bookId}_"
+                coversDir.listFiles { f -> f.name.startsWith(prefix) }?.forEach { it.delete() }
+                val dest = File(coversDir, "${prefix}${System.currentTimeMillis()}.jpg")
+                container.application.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                } ?: return@runCatching null
+                Uri.fromFile(dest).toString()
+            }.getOrNull()
+        } ?: run {
+            _message.value = "读取所选图片失败"
+            return@launch
+        }
+        container.database.bookDao().updateCoverUri(bookId, savedUri)
+        container.player.updateArtworkUri(bookId, savedUri)
+        _message.value = "已更新书籍封面"
+    }
+
+    fun clearBookCover(bookId: Long) = viewModelScope.launch {
+        withContext(Dispatchers.IO) {
+            val coversDir = File(container.application.filesDir, "covers")
+            val prefix = "book_${bookId}_"
+            coversDir.listFiles { f -> f.name.startsWith(prefix) }?.forEach { it.delete() }
+        }
+        container.database.bookDao().updateCoverUri(bookId, null)
+        container.player.updateArtworkUri(bookId, null)
+        _message.value = "已恢复默认封面"
+    }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

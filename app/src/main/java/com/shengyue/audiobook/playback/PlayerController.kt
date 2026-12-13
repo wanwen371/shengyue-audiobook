@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -80,11 +79,6 @@ class PlayerController(context: Context) {
     /** playBook 幂等窗口：记录上一次真正起播的书籍与时间戳。 */
     private var lastPlayBookId = 0L
     private var lastPlayBookAt = 0L
-    private var playlistLoadJob: Job? = null
-    private var activeBook: BookEntity? = null
-    private var activeFiles: List<BookFileEntity> = emptyList()
-    private var loadedStartIndex: Int = 0
-    private var loadedEndIndex: Int = -1
 
     /**
      * 「本集播完」定时开启时所在的那一集。
@@ -95,8 +89,12 @@ class PlayerController(context: Context) {
      */
     private var sleepEndOfFileIndex = -1
 
+    /** 书本封面本地覆写：避免每 400ms publish() 被旧队列里的 artworkUri 冲掉，并在切集时同步。 */
+    private val coverOverrides = mutableMapOf<Long, String?>()
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            syncActiveItemArtworkIfNeeded(player)
             publish(player)
         }
 
@@ -200,6 +198,23 @@ class PlayerController(context: Context) {
         }
     }
 
+    private fun syncActiveItemArtworkIfNeeded(player: Player) {
+        val c = controller ?: return
+        if (c !== player || c.mediaItemCount <= 0) return
+        val item = c.currentMediaItem ?: return
+        val (bookId, _) = parseMediaId(item.mediaId)
+        if (bookId == 0L || !coverOverrides.containsKey(bookId)) return
+        val desired = coverOverrides[bookId]
+        val current = item.mediaMetadata.artworkUri?.toString()
+        if (current != desired) {
+            val idx = c.currentMediaItemIndex
+            val updatedMeta = item.mediaMetadata.buildUpon()
+                .setArtworkUri(desired?.toUri())
+                .build()
+            c.replaceMediaItem(idx, item.buildUpon().setMediaMetadata(updatedMeta).build())
+        }
+    }
+
     private fun publish(player: Player) {
         val mediaId = player.currentMediaItem?.mediaId
         val (bookId, index) = parseMediaId(mediaId)
@@ -228,7 +243,11 @@ class PlayerController(context: Context) {
             artist = player.mediaMetadata.artist?.toString().orEmpty(),
             // 封面走 MediaMetadata.artworkUri：迷你播放器/锁屏/小组件都从这里取，
             // PlayerUiState 之前没有这个字段，所以 MiniPlayer 永远只能画占位图标。
-            coverUri = player.mediaMetadata.artworkUri?.toString(),
+            coverUri = if (bookId != 0L && coverOverrides.containsKey(bookId)) {
+                coverOverrides[bookId]
+            } else {
+                player.mediaMetadata.artworkUri?.toString()
+            },
             positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = player.duration.coerceAtLeast(0),
             speed = player.playbackParameters.speed,
@@ -256,12 +275,6 @@ class PlayerController(context: Context) {
      * 调用后 [PlayerUiState.bookId] 归零，界面据此退回「没有正在播放的书」。
      */
     fun stopAndClear() {
-        playlistLoadJob?.cancel()
-        playlistLoadJob = null
-        activeBook = null
-        activeFiles = emptyList()
-        loadedStartIndex = 0
-        loadedEndIndex = -1
         val c = controller
         if (c == null) {
             _state.value = PlayerUiState()
@@ -316,20 +329,6 @@ class PlayerController(context: Context) {
         return id to index
     }
 
-    private fun buildMediaItem(book: BookEntity, file: BookFileEntity): MediaItem =
-        MediaItem.Builder()
-            .setUri(file.uri)
-            .setMediaId("${book.id}:${file.index}")
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(AudioFormats.displayName(file.name))
-                    .setArtist(book.author)
-                    .setAlbumTitle(book.title)
-                    .setArtworkUri(book.coverUri?.toUri())
-                    .build()
-            )
-            .build()
-
     fun playBook(book: BookEntity, files: List<BookFileEntity>, startFileIndex: Int = book.currentFileIndex, startPositionMs: Long = book.currentPositionMs): Boolean {
         val c = controller ?: return false
         if (files.isEmpty()) return false
@@ -339,81 +338,34 @@ class PlayerController(context: Context) {
         if (book.id == lastPlayBookId && now - lastPlayBookAt < 800L) return false
         lastPlayBookId = book.id
         lastPlayBookAt = now
-
-        playlistLoadJob?.cancel()
-        activeBook = book
-        activeFiles = files
-
-        val index = startFileIndex.coerceIn(0, files.lastIndex)
-        if (files.size <= IMMEDIATE_PLAYLIST_THRESHOLD) {
-            val items = files.map { buildMediaItem(book, it) }
-            loadedStartIndex = 0
-            loadedEndIndex = files.lastIndex
-            c.setMediaItems(items, index, startPositionMs)
-            c.setPlaybackSpeed(book.playbackSpeed.coerceIn(0.5f, 3.0f))
-            c.prepare()
-            c.play()
-            return true
+        coverOverrides[book.id] = book.coverUri
+        val items = files.map { file ->
+            MediaItem.Builder()
+                .setUri(file.uri)
+                .setMediaId("${book.id}:${file.index}")
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        // 与 PlaybackService.buildMediaItems 同一套展示名：通知、锁屏、迷你播放器
+                        // 都取 mediaMetadata.title，带扩展名会直接暴露给用户。
+                        .setTitle(AudioFormats.displayName(file.name))
+                        .setArtist(book.author)
+                        .setAlbumTitle(book.title)
+                        // 封面必须挂在 MediaMetadata 上：PlayerUiState.coverUri、锁屏、
+                        // 车机与小组件都只认 artworkUri，没有它就只能画占位图。
+                        .setArtworkUri(book.coverUri?.toUri())
+                        .build()
+                )
+                .build()
         }
-
-        // 大型有声书（如数千集）：先仅加载当前这一集立即起播，避免主线程/Binder 一次性传输数千个 MediaItem 卡死。
-        loadedStartIndex = index
-        loadedEndIndex = index
-        c.setMediaItems(listOf(buildMediaItem(book, files[index])), 0, startPositionMs)
+        val index = startFileIndex.coerceIn(0, items.lastIndex)
+        c.setMediaItems(items, index, startPositionMs)
+        // 倍速在 setMediaItems 之后、起播之前设置：两者都是同步命令，ExoPlayer 的
+        // playbackParameters 不会被 setMediaItems 重置，所以调用方在本方法返回后立刻
+        // 再调 setSpeed(...)（例如按 settings.defaultSpeed 覆盖）会稳定生效。
         c.setPlaybackSpeed(book.playbackSpeed.coerceIn(0.5f, 3.0f))
         c.prepare()
         c.play()
-
-        // 后台分批补齐前后剧集，保证上一集/下一集与自动连播无缝衔接，同时不阻塞主线程。
-        playlistLoadJob = scope.launch {
-            // 先补紧邻的后 20 集和前 5 集
-            val nextEnd = minOf(files.lastIndex, index + 20)
-            if (nextEnd > loadedEndIndex) {
-                val batch = withContext(Dispatchers.Default) {
-                    (loadedEndIndex + 1..nextEnd).map { buildMediaItem(book, files[it]) }
-                }
-                if (controller === c && activeBook?.id == book.id) {
-                    c.addMediaItems(batch)
-                    loadedEndIndex = nextEnd
-                }
-            }
-            val prevStart = maxOf(0, index - 5)
-            if (prevStart < loadedStartIndex) {
-                val batch = withContext(Dispatchers.Default) {
-                    (prevStart until loadedStartIndex).map { buildMediaItem(book, files[it]) }
-                }
-                if (controller === c && activeBook?.id == book.id) {
-                    c.addMediaItems(0, batch)
-                    loadedStartIndex = prevStart
-                }
-            }
-            // 再分批向后补齐剩余剧集
-            while (loadedEndIndex < files.lastIndex) {
-                delay(40)
-                if (controller !== c || activeBook?.id != book.id) return@launch
-                val end = minOf(files.lastIndex, loadedEndIndex + PLAYLIST_BATCH_SIZE)
-                val batch = withContext(Dispatchers.Default) {
-                    (loadedEndIndex + 1..end).map { buildMediaItem(book, files[it]) }
-                }
-                if (controller === c && activeBook?.id == book.id) {
-                    c.addMediaItems(batch)
-                    loadedEndIndex = end
-                }
-            }
-            // 最后分批向前补齐开头剧集
-            while (loadedStartIndex > 0) {
-                delay(40)
-                if (controller !== c || activeBook?.id != book.id) return@launch
-                val start = maxOf(0, loadedStartIndex - PLAYLIST_BATCH_SIZE)
-                val batch = withContext(Dispatchers.Default) {
-                    (start until loadedStartIndex).map { buildMediaItem(book, files[it]) }
-                }
-                if (controller === c && activeBook?.id == book.id) {
-                    c.addMediaItems(0, batch)
-                    loadedStartIndex = start
-                }
-            }
-        }
+        // 返回 true 表示本次真正发起了起播；调用方据此决定是否置“只自动起播一次”门闩。
         return true
     }
 
@@ -439,20 +391,9 @@ class PlayerController(context: Context) {
 
     fun seekToItem(index: Int, positionMs: Long = 0) {
         val c = controller ?: return
-        val files = activeFiles
-        val book = activeBook
-        if (book != null && files.isNotEmpty() && loadedEndIndex >= loadedStartIndex) {
-            val target = index.coerceIn(0, files.lastIndex)
-            if (target in loadedStartIndex..loadedEndIndex) {
-                c.seekTo(target - loadedStartIndex, positionMs.coerceAtLeast(0))
-            } else {
-                // 目标章节尚未后台加载到位：以目标集为锚点立即切换并重启分批填充
-                lastPlayBookId = 0L
-                playBook(book, files, target, positionMs.coerceAtLeast(0))
-            }
-            return
-        }
         val count = c.mediaItemCount
+        // 空队列时 (count - 1) 是 -1，coerceIn(0, -1) 会抛 IllegalArgumentException：
+        // 书刚被删除 / 文件列表为空时点章节或书签就会直接崩。
         if (count <= 0) return
         c.seekTo(index.coerceIn(0, count - 1), positionMs.coerceAtLeast(0))
     }
@@ -471,15 +412,30 @@ class PlayerController(context: Context) {
     fun next() = controller?.seekToNextMediaItem()
     fun previous() = controller?.seekToPreviousMediaItem()
 
-    fun updateCoverUri(coverUri: String) {
-        activeBook = activeBook?.copy(coverUri = coverUri)
-        if (_state.value.bookId != 0L) {
-            _state.value = _state.value.copy(coverUri = coverUri)
-        }
-    }
-
     fun setSpeed(speed: Float) {
         controller?.setPlaybackSpeed(speed.coerceIn(0.5f, 3.0f))
+    }
+
+    fun updateArtworkUri(bookId: Long, coverUri: String?) {
+        coverOverrides[bookId] = coverUri
+        if (_state.value.bookId == bookId) {
+            _state.value = _state.value.copy(coverUri = coverUri)
+            val c = controller
+            if (c != null && c.mediaItemCount > 0) {
+                val idx = c.currentMediaItemIndex
+                val current = c.getMediaItemAt(idx)
+                val currentArt = current.mediaMetadata.artworkUri?.toString()
+                if (currentArt != coverUri) {
+                    val updatedMeta = current.mediaMetadata.buildUpon()
+                        .setArtworkUri(coverUri?.toUri())
+                        .build()
+                    val updatedItem = current.buildUpon()
+                        .setMediaMetadata(updatedMeta)
+                        .build()
+                    c.replaceMediaItem(idx, updatedItem)
+                }
+            }
+        }
     }
 
     fun setSleepTimer(minutes: Int, endOfFile: Boolean) {
@@ -514,8 +470,6 @@ class PlayerController(context: Context) {
         const val END_OF_FILE_SENTINEL = -1L
 
         /** 断线后最多重连次数与退避间隔，避免服务反复崩溃时无限重建 binder 代理。 */
-        const val IMMEDIATE_PLAYLIST_THRESHOLD = 40
-        const val PLAYLIST_BATCH_SIZE = 100
         const val MAX_RECONNECT_ATTEMPTS = 3
         val RECONNECT_BACKOFF_MS = longArrayOf(500L, 1_000L, 2_000L)
     }

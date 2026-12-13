@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -222,15 +222,12 @@ fun PlayerScreen(
     var showSubtitles by rememberSaveable { mutableStateOf(true) }
     var showToolsSheet by rememberSaveable { mutableStateOf(false) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
-    val pickCoverLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent(),
-    ) { uri ->
-        if (uri != null) {
-            viewModel.updateCover(uri)
-        }
-    }
-
     val book = state.book
+    val hasManualCover = book?.coverUri?.contains("/covers/book_") == true
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::setCover)
+    }
+    val pickCover = { coverPicker.launch(arrayOf("image/*")) }
     // 进度条必须按「当前文件」的时长算比例，不能用整本书的总时长：
     // 一本 30 集的书用总时长做分母，滑块永远停在 3% 左右，看起来像坏了。
     // 优先级：播放器上报（prepare 后最准）→ 导入时记下的本文件时长 → 单文件书的总时长。
@@ -295,7 +292,7 @@ fun PlayerScreen(
     // 深色主题下就是黑字配黑底（书名、时间、章节名几乎不可见），属于真实的对比度缺陷。
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         BoxWithConstraints(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         ) {
         val wide = maxWidth >= 768.dp && maxHeight >= 560.dp
         // 视觉规范 §3 的 gutter 断点：<768 → 20dp，768–1024 → 32dp，>1024 → 48dp
@@ -306,7 +303,7 @@ fun PlayerScreen(
         }
         // 宽屏左右两栏权重 0.9 : 1.1，扣掉两侧 gutter 和 48dp 栏间距后左栏约占 45%
         val wideCoverSide = minOf((maxWidth - gutter * 2 - 48.dp) * 0.45f, CoverMaxSide)
-        val compactCoverSide = minOf((maxWidth - gutter * 2) * 0.62f, 240.dp)
+        val compactCoverSide = minOf((maxWidth - gutter * 2) * 0.54f, maxHeight * 0.29f, 220.dp).coerceAtLeast(144.dp)
 
         // 视觉规范 §3：播放器内容最大 1200dp 并居中。不限制时超宽窗口（桌面模式/折叠屏展开）
         // 会把控制区拉满整屏，时间标签被推到屏幕两端。
@@ -320,18 +317,19 @@ fun PlayerScreen(
                 menuOpen = menuOpen,
                 onMenuToggle = { menuOpen = !menuOpen },
                 onMenuDismiss = { menuOpen = false },
-                onPickCover = { menuOpen = false; pickCoverLauncher.launch("image/*") },
+                showCoverAction = !hasManualCover,
+                onPickCover = { menuOpen = false; pickCover() },
                 onMarkFinished = { viewModel.markFinished(); menuOpen = false },
                 onOpenSettings = { onOpenSettings(); menuOpen = false },
             )
             if (wide) {
                 Row(
-                    Modifier.fillMaxSize().padding(start = gutter, end = gutter, top = 12.dp, bottom = 96.dp),
+                    Modifier.fillMaxSize().padding(horizontal = gutter, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(0.9f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        PlayerCover(book?.coverUri, book?.title.orEmpty(), Modifier.size(wideCoverSide))
+                        PlayerCover(book?.coverUri, book?.title.orEmpty(), Modifier.size(wideCoverSide), onClick = if (hasManualCover) null else pickCover)
                         Spacer(Modifier.height(16.dp))
                         AcousticWaveform(playing = playerState.playing)
                     }
@@ -360,7 +358,7 @@ fun PlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height(4.dp))
-                    PlayerCover(book?.coverUri, book?.title.orEmpty(), Modifier.size(compactCoverSide))
+                    PlayerCover(book?.coverUri, book?.title.orEmpty(), Modifier.size(compactCoverSide), onClick = if (hasManualCover) null else pickCover)
                     Spacer(Modifier.height(10.dp))
                     AcousticWaveform(playing = playerState.playing)
                     Spacer(Modifier.height(10.dp))
@@ -381,7 +379,7 @@ fun PlayerScreen(
                         onOpenTools = { showToolsSheet = true },
                         actions = actions,
                     )
-                    Spacer(Modifier.height(128.dp))
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
@@ -500,18 +498,18 @@ fun PlayerScreen(
  * 直接传实体会让这个 Composable 完全无法跳过重组（每 400ms 重绘一次封面）。
  */
 @Composable
-private fun PlayerCover(coverUri: String?, title: String, modifier: Modifier) {
+private fun PlayerCover(coverUri: String?, title: String, modifier: Modifier, onClick: (() -> Unit)?) {
     val shadowColor = Color.Black.copy(alpha = 0.22f)
+    val baseModifier = modifier.shadow(
+        elevation = 20.dp,
+        shape = RoundedCornerShape(6.dp),
+        ambientColor = shadowColor,
+        spotColor = shadowColor,
+    )
     Cover(
         coverUri = coverUri,
         title = title,
-        modifier = modifier
-            .shadow(
-                elevation = 20.dp,
-                shape = RoundedCornerShape(6.dp),
-                ambientColor = shadowColor,
-                spotColor = shadowColor,
-            )
+        modifier = (if (onClick != null) baseModifier.clickable(onClickLabel = "更换封面", onClick = onClick) else baseModifier)
             .clearAndSetSemantics { },
     )
 }
@@ -525,13 +523,14 @@ private fun PlayerTopBar(
     menuOpen: Boolean,
     onMenuToggle: () -> Unit,
     onMenuDismiss: () -> Unit,
+    showCoverAction: Boolean,
     onPickCover: () -> Unit,
     onMarkFinished: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Row(
         // gutter 与正文同源：原来这里写死 16dp，≥768dp 时返回箭头与封面左沿会差 12–32dp
-        Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
@@ -550,11 +549,13 @@ private fun PlayerTopBar(
             IconButton(onClick = onMenuToggle) { Icon(Icons.Rounded.MoreVert, "更多") }
             // onDismiss 必须显式置 false：原来的 onMenuToggle 在"已经关闭"时会把菜单重新打开
             DropdownMenu(expanded = menuOpen, onDismissRequest = onMenuDismiss) {
-                DropdownMenuItem(
-                    text = { Text("更换封面") },
-                    leadingIcon = { Icon(Icons.Rounded.Image, null) },
-                    onClick = onPickCover,
-                )
+                if (showCoverAction) {
+                    DropdownMenuItem(
+                        text = { Text("设置封面") },
+                        leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                        onClick = onPickCover,
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("标记为已听完") },
                     leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
@@ -627,24 +628,25 @@ private fun PlayerControls(
                 )
             }
         }
-        Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
+        Spacer(Modifier.height(if (compact) 10.dp else 24.dp))
         ProgressSection(
             positionMs = playerState.positionMs,
             durationMs = duration,
             enabled = canControl && duration > 0,
             onSeek = actions.seek,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
         TransportRow(
             playing = playerState.playing,
             enabled = canControl,
+            compact = compact,
             onPlayPause = actions.playPause,
             onRewind = actions.rewind,
             onForward = actions.forward,
             onPrev = actions.previous,
             onNext = actions.next,
         )
-        Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
+        Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
         QuickActionsRow(
             speed = playerState.speed,
             sleepLabel = sleepChipLabel(playerState.sleepEndAt),
@@ -765,6 +767,7 @@ private fun ProgressSection(
 private fun TransportRow(
     playing: Boolean,
     enabled: Boolean,
+    compact: Boolean = false,
     onPlayPause: () -> Unit,
     onRewind: () -> Unit,
     onForward: () -> Unit,
@@ -783,12 +786,12 @@ private fun TransportRow(
         IconButton(onClick = onPrev, enabled = enabled) {
             Icon(Icons.Rounded.SkipPrevious, "上一文件", Modifier.size(32.dp))
         }
-        FilledIconButton(onClick = onPlayPause, enabled = enabled, modifier = Modifier.size(76.dp), shape = CircleShape) {
+        FilledIconButton(onClick = onPlayPause, enabled = enabled, modifier = Modifier.size(if (compact) 68.dp else 76.dp), shape = CircleShape) {
             Icon(
                 if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 // contentDescription 必须随状态变化（视觉规范 §8）
                 if (playing) "暂停" else "播放",
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(if (compact) 36.dp else 40.dp),
             )
         }
         IconButton(onClick = onNext, enabled = enabled) {
@@ -878,10 +881,10 @@ private fun QuickActionsRow(
                 onClick = onChapters,
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(4.dp))
         TextButton(
             onClick = onOpenTools,
-            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
         ) {
             Text(
                 "均衡器 · 人物 · 字幕",
@@ -912,10 +915,10 @@ private fun DockActionTile(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.defaultMinSize(minHeight = 62.dp),
+        modifier = modifier.defaultMinSize(minHeight = 54.dp),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

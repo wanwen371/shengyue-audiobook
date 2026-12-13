@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
@@ -133,9 +135,16 @@ fun LibraryScreen(
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (playerState.bookId != 0L) {
-                    MiniPlayer(playerState = playerState, onOpen = onOpenPlayer, onPlayPause = onPlayPause)
+                    val activeCoverUri = state.books.firstOrNull { it.id == playerState.bookId }?.coverUri ?: playerState.coverUri
+                    MiniPlayer(
+                        playerState = playerState,
+                        coverUri = activeCoverUri,
+                        onOpen = onOpenPlayer,
+                        onPlayPause = onPlayPause,
+                    )
                 }
             },
         ) { padding ->
@@ -172,20 +181,6 @@ fun LibraryScreen(
                                 EmptyLibrary(onImport = onOpenImport)
 
                             else -> {
-                                if (playerState.bookId != 0L && !showSearch && !state.scanning && state.totalBooks > 0) {
-                                    NowPlayingSpotlightCard(
-                                        playerState = playerState,
-                                        onOpen = onOpenPlayer,
-                                        onPlayPause = onPlayPause,
-                                        modifier = Modifier.padding(horizontal = sidePadding, vertical = 6.dp),
-                                    )
-                                }
-
-                                LibraryTabs(
-                                    selected = state.tab,
-                                    onTab = onTab,
-                                    modifier = Modifier.padding(horizontal = sidePadding),
-                                )
                                 when {
                                     state.scanning -> ScanningState(importStateFlow, sidePadding)
 
@@ -264,7 +259,7 @@ private fun LibraryHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = sidePadding, end = sidePadding, top = 20.dp, bottom = 8.dp),
+            .padding(start = sidePadding, end = sidePadding, top = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -307,6 +302,7 @@ private fun LibraryHeader(
 @Composable
 private fun NowPlayingSpotlightCard(
     playerState: PlayerUiState,
+    coverUri: String?,
     onOpen: () -> Unit,
     onPlayPause: () -> Unit,
     modifier: Modifier = Modifier,
@@ -323,7 +319,7 @@ private fun NowPlayingSpotlightCard(
         shadowElevation = 1.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -365,9 +361,9 @@ private fun NowPlayingSpotlightCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Cover(
-                        playerState.coverUri,
+                        coverUri,
                         playerState.bookTitle.ifBlank { "书" },
-                        Modifier.size(width = 48.dp, height = 64.dp),
+                        Modifier.size(width = 44.dp, height = 58.dp),
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -483,7 +479,7 @@ private fun BookGrid(
     }
     if (compact) {
         LazyColumn(
-            contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -504,7 +500,7 @@ private fun BookGrid(
     }
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
-        contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 8.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
         modifier = Modifier.fillMaxSize(),
@@ -547,7 +543,7 @@ private fun BookListRow(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -559,7 +555,7 @@ private fun BookListRow(
                     onClick = { onClick(book) },
                     onLongClick = { menuOpen = true },
                 )
-                .padding(vertical = 12.dp),
+                .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -570,7 +566,7 @@ private fun BookListRow(
                     .background(stateColor(book.state)),
             )
             Spacer(Modifier.width(14.dp))
-            Cover(book.coverUri, book.title, Modifier.size(width = 54.dp, height = 72.dp))
+            Cover(book.coverUri, book.title, Modifier.size(56.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -903,9 +899,11 @@ private fun NoResultState(query: String, onClear: () -> Unit) {
 
 @Composable
 fun Cover(coverUri: String?, title: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(6.dp)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(shape)
+            .clipToBounds()
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
@@ -913,7 +911,10 @@ fun Cover(coverUri: String?, title: String, modifier: Modifier = Modifier) {
             AsyncImage(
                 model = coverUri,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(shape)
+                    .clipToBounds(),
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             )
         } else {
@@ -932,13 +933,12 @@ fun Cover(coverUri: String?, title: String, modifier: Modifier = Modifier) {
  * and a circular primary Play/Pause button.
  */
 @Composable
-private fun MiniPlayer(playerState: PlayerUiState, onOpen: () -> Unit, onPlayPause: () -> Unit) {
+private fun MiniPlayer(playerState: PlayerUiState, coverUri: String?, onOpen: () -> Unit, onPlayPause: () -> Unit) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 86.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
@@ -962,9 +962,9 @@ private fun MiniPlayer(playerState: PlayerUiState, onOpen: () -> Unit, onPlayPau
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Cover(
-                            playerState.coverUri,
+                            coverUri,
                             playerState.bookTitle.ifBlank { "书" },
-                            Modifier.size(width = 36.dp, height = 48.dp),
+                            Modifier.size(44.dp),
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {

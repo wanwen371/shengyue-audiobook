@@ -57,8 +57,8 @@ Audiobooks/
 |---|---|
 | 应用名 | 声阅（ShengYue） |
 | 包名 | `com.shengyue.audiobook` |
-| versionName | 0.1.3（阿尔法测试） |
-| versionCode | 4 |
+| versionName | 0.1.4（阿尔法测试） |
+| versionCode | 5 |
 | minSdk | 26（Android 8.0） |
 | targetSdk / compileSdk | 36 |
 | 声明权限 | `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`WAKE_LOCK`、`POST_NOTIFICATIONS`、`MODIFY_AUDIO_SETTINGS` |
@@ -86,7 +86,7 @@ Audiobooks/
 - 多碟结构（如 `卷一/disc1/`）合并为同一本书，不产生重复条目
 - 书名取文件夹名，不取首个音频文件的 ID3 标题
 - 搜索覆盖书名、作者与文件夹名
-- 提供全部、未开始、在听、已听完四个分类
+- 顶部「正在收听」Spotlight 卡片展示当前进度并支持一键续播；底部悬浮胶囊导航切换「书库 / 在听 / 统计 / 设置」
 - 支持通过长按或条目右侧菜单修改阅读状态与删除书籍
 
 **播放**

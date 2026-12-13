@@ -201,7 +201,7 @@ class PlaybackService : MediaLibraryService() {
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC) // 使用 MUSIC 类型让短通知触发自动降低音量(duck)而非暂停重启
+                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
                     .build(),
                 true,
             )
@@ -821,20 +821,31 @@ class PlaybackService : MediaLibraryService() {
                 // 旧实现只展开 mediaItems.first()，再拿外层的 startIndex 去索引展开后的队列：
                 // 控制器传多本书、或传已展开的曲目队列时，下标与队列完全对不上
                 // （点第 2 本书播出来的是第 1 本的第 N 集）。
+                val bookCache = HashMap<Long, BookEntity?>()
+                val fileMapCache = HashMap<Long, Map<Int, BookFileEntity>>()
+                val fileListCache = HashMap<Long, List<BookFileEntity>>()
+
+                suspend fun cachedBook(id: Long): BookEntity? =
+                    if (bookCache.containsKey(id)) bookCache[id]
+                    else container.database.bookDao().getById(id).also { bookCache[id] = it }
+
+                suspend fun cachedFiles(id: Long): List<BookFileEntity> =
+                    fileListCache.getOrPut(id) { container.database.bookFileDao().getForBook(id) }
+
+                suspend fun cachedFileMap(id: Long): Map<Int, BookFileEntity> =
+                    fileMapCache.getOrPut(id) { cachedFiles(id).associateBy { it.index } }
+
                 mediaItems.forEachIndexed { i, item ->
                     val offsetHere = expanded.size
                     if (item.mediaId.startsWith(BOOK_ID_PREFIX)) {
                         val bookId = item.mediaId.removePrefix(BOOK_ID_PREFIX).toLongOrNull()
-                        val book = if (bookId == null) null else container.database.bookDao().getById(bookId)
-                        val files = if (book == null) emptyList() else container.database.bookFileDao().getForBook(book.id)
+                        val book = if (bookId == null) null else cachedBook(bookId)
+                        val files = if (book == null) emptyList() else cachedFiles(book.id)
                         if (book != null) expanded.addAll(buildMediaItems(book, files))
                         if (i == requestedStart) {
                             startOffset = offsetHere
                             if (book != null && files.isNotEmpty()) {
                                 if (singleBookRequest && startPositionMs <= 0L) {
-                                    // 从媒体库点一本书时控制方不知道用户上次听到哪，
-                                    // startPositionMs 通常是 0 或 C.TIME_UNSET；旧实现一律
-                                    // 从「第 1 集 0 秒」起播，等于每次从车机点书都丢掉历史进度。
                                     startOffset = offsetHere + book.currentFileIndex.coerceIn(0, files.lastIndex)
                                     startPosition = book.currentPositionMs.coerceAtLeast(0L)
                                 }
@@ -842,13 +853,9 @@ class PlaybackService : MediaLibraryService() {
                             }
                         }
                     } else {
-                        // 已是展开后的曲目条目（"bookId:fileIndex"）。按库里记录重建一次，
-                        // 保证一定带 uri（控制器回传的条目可能只剩 mediaId）；不是本应用的
-                        // 条目（直接给了 uri 的请求）则原样入队。
                         val (bookId, fileIndex) = parseMediaId(item.mediaId)
-                        val book = if (bookId == 0L) null else container.database.bookDao().getById(bookId)
-                        val file = if (book == null) null else container.database.bookFileDao()
-                            .getForBook(bookId).firstOrNull { it.index == fileIndex }
+                        val book = if (bookId == 0L) null else cachedBook(bookId)
+                        val file = if (book == null) null else cachedFileMap(bookId)[fileIndex]
                         expanded.add(
                             if (book != null && file != null) {
                                 buildMediaItems(book, listOf(file)).first()
