@@ -26,8 +26,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-enum class LibraryTab { ALL, NEW, STARTED, FINISHED }
-
 data class ImportUiState(
     val visible: Boolean = false,
     val isImporting: Boolean = false,
@@ -49,9 +47,9 @@ data class LibraryUiState(
     val books: List<BookEntity> = emptyList(),
     val roots: Set<String> = emptySet(),
     val query: String = "",
-    val tab: LibraryTab = LibraryTab.ALL,
     /** 搜索/页签过滤前的总数，标题栏用它，避免搜索时显示成「3 本书」。 */
     val totalBooks: Int = 0,
+    val progressByBookId: Map<Long, Float> = emptyMap(),
     /** 书名重复的书（同名文件夹）：列表里要额外给一条路径提示才能区分。 */
     val duplicateTitles: Set<String> = emptySet(),
     /** Room/DataStore 还没发出第一帧时为 false，避免「空书库」大标题闪一下。 */
@@ -68,7 +66,6 @@ private data class OrderedLibrary(
 
 class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     private val query = MutableStateFlow("")
-    private val tab = MutableStateFlow(LibraryTab.ALL)
     private val _importState = MutableStateFlow(ImportUiState())
     val importState: StateFlow<ImportUiState> = _importState
     private var scanJob: Job? = null
@@ -128,33 +125,28 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         ordered,
         container.settings.roots,
         query,
-        tab,
         scanning,
-    ) { orderedBooks, roots, q, selectedTab, importing ->
+        container.database.bookDao().observeStartedDurationBefore(),
+    ) { orderedBooks, roots, q, importing, startedDurations ->
         val filtered = if (importing) {
             emptyList()
         } else {
             orderedBooks.books
-                .asSequence()
                 .filter { book ->
                     q.isBlank() || book.title.contains(q, true) || book.author.contains(q, true) || book.folderName.contains(q, true)
                 }
-                .filter { book ->
-                    when (selectedTab) {
-                        LibraryTab.ALL -> true
-                        LibraryTab.NEW -> book.state == BookState.NEW
-                        LibraryTab.STARTED -> book.state == BookState.STARTED
-                        LibraryTab.FINISHED -> book.state == BookState.FINISHED
-                    }
-                }
-                .toList()
         }
+        val beforeMap = startedDurations.associate { it.bookId to it.playedBeforeMs }
+        val progressMap = orderedBooks.books
+            .asSequence()
+            .filter { it.state == BookState.STARTED }
+            .associate { book -> book.id to calculateBookProgress(book, beforeMap[book.id] ?: 0L) }
         LibraryUiState(
             books = filtered,
             roots = roots,
             query = q,
-            tab = selectedTab,
             totalBooks = orderedBooks.books.size,
+            progressByBookId = progressMap,
             duplicateTitles = orderedBooks.duplicateTitles,
             loaded = true,
             scanning = importing,
@@ -164,7 +156,6 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
 
     fun setQuery(value: String) { query.value = value }
-    fun setTab(value: LibraryTab) { tab.value = value }
 
     fun openImport() {
         val current = _importState.value
@@ -341,6 +332,9 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     fun deleteBook(book: BookEntity) {
         // 走仓库而不是直接 delete DAO 行：仓库会在删除后回收孤儿封面文件
         // （导入时把封面复制进应用私有目录，直接删行会让这些文件永久残留）。
+        if (container.player.state.value.bookId == book.id) {
+            container.player.stopAndClear()
+        }
         viewModelScope.launch { container.library.deleteBook(book.id) }
     }
 
@@ -348,4 +342,10 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = LibraryViewModel(container) as T
     }
+}
+
+internal fun calculateBookProgress(book: BookEntity, playedBeforeMs: Long): Float {
+    if (book.totalDurationMs <= 0L) return 0f
+    val elapsedMs = (playedBeforeMs.coerceAtLeast(0L) + book.currentPositionMs.coerceAtLeast(0L))
+    return (elapsedMs.toDouble() / book.totalDurationMs.toDouble()).toFloat().coerceIn(0f, 1f)
 }

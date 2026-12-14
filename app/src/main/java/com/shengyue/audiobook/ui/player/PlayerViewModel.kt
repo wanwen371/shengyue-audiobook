@@ -130,11 +130,8 @@ class PlayerViewModel(
                 val speed = if (kotlin.math.abs(book.playbackSpeed - 1.0f) < 0.01f) defaultSpeed else book.playbackSpeed
                 // 只有真正起播成功（playBook 返回 true）才置门闩：失败时门闩保持打开，
                 // 下次重新进入本页（新 ViewModel）还会再试一次，不会永久卡在"不起播"。
-                if (container.player.playBook(book, files)) {
+                if (container.player.playBook(book, files, startSpeed = speed)) {
                     autoStarted = true
-                    // 放在 playBook 之后：playBook 内部会按 book.playbackSpeed 设一次速度，
-                    // 这里再覆盖成"这本书的生效速度"，避免两处各写一套判定。
-                    if (speed != book.playbackSpeed) container.player.setSpeed(speed.coerceIn(0.5f, 3f))
                 }
             } else {
                 // 已经在这本书上（例如从 MiniPlayer 再次进入）：不需要重复 setMediaItems，
@@ -200,14 +197,12 @@ class PlayerViewModel(
                     DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 ), null, null, null,
             )?.use { c ->
-                var found: String? = null
-                while (c.moveToNext()) {
-                    val name = c.getString(1).orEmpty()
-                    if (name.endsWith(".srt", true) && name.substringBeforeLast('.').contains(base, true)) {
-                        found = c.getString(0)
-                        break
+                val entries = buildList {
+                    while (c.moveToNext()) {
+                        add(c.getString(0) to c.getString(1).orEmpty())
                     }
                 }
+                val found = pickMatchingSubtitleId(entries, base)
                 found?.let { DocumentsContract.buildDocumentUriUsingTree(bookTree, it) }
             }
         }.getOrNull() ?: return emptyList()
@@ -319,4 +314,23 @@ class PlayerViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = PlayerViewModel(container, bookId) as T
     }
+}
+
+internal fun pickMatchingSubtitleId(entries: List<Pair<String, String>>, base: String): String? {
+    if (base.isBlank()) return null
+    val srtEntries = entries.filter { (_, name) -> name.endsWith(".srt", ignoreCase = true) }
+    srtEntries.firstOrNull { (_, name) ->
+        name.substringBeforeLast('.').equals(base, ignoreCase = true)
+    }?.let { return it.first }
+
+    return srtEntries.firstOrNull { (_, name) ->
+        val stem = name.substringBeforeLast('.')
+        startsWithBoundary(stem, base) || startsWithBoundary(base, stem)
+    }?.first
+}
+
+private fun startsWithBoundary(text: String, prefix: String): Boolean {
+    if (text.length <= prefix.length || !text.startsWith(prefix, ignoreCase = true)) return false
+    val next = text[prefix.length]
+    return !next.isLetterOrDigit()
 }

@@ -7,12 +7,13 @@ import kotlinx.coroutines.flow.Flow
 /**
  * 听书统计。
  *
- * 时间单位统一是 epoch 毫秒（和 `System.currentTimeMillis()` 一致），[listenedMs] 是
- * 按倍速折算后的「内容时长」——2× 听 10 分钟记 20 分钟，与 [SessionEntity.speed] 配套。
+ * 时间单位统一是 epoch 毫秒（和 `System.currentTimeMillis()` 一致），[listenedMs] 为
+ * 实际收听时长（不乘倍速），[SessionEntity.speed] 仅记录当时倍速用于展示。
  */
 class StatsRepository(private val sessionDao: SessionDao) {
     val totalListenedMs: Flow<Long> = sessionDao.observeTotalListenedMs()
-    val recentSessions: Flow<List<SessionEntity>> = sessionDao.observeRecent()
+    val allSessions: Flow<List<SessionEntity>> = sessionDao.observeAll()
+    val recentSessions: Flow<List<SessionEntity>> = sessionDao.observeRecent(15)
 
     fun listenedSince(since: Long): Flow<Long> = sessionDao.observeListenedSince(since)
 

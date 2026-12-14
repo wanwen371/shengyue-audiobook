@@ -58,10 +58,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -117,7 +115,6 @@ fun LibraryScreen(
     onScan: () -> Unit,
     onCancelImport: () -> Unit,
     onQuery: (String) -> Unit,
-    onTab: (LibraryTab) -> Unit,
     onMarkState: (BookEntity, BookState) -> Unit,
     onDeleteBook: (BookEntity) -> Unit,
 ) {
@@ -191,10 +188,9 @@ fun LibraryScreen(
                                         onClear = { onQuery("") },
                                     )
 
-                                    state.books.isEmpty() -> EmptyCategoryState(onOpenImport = onOpenImport)
-
                                     else -> BookGrid(
                                         books = state.books,
+                                        progressByBookId = state.progressByBookId,
                                         duplicateTitles = state.duplicateTitles,
                                         compact = compact,
                                         desktop = desktop,
@@ -436,34 +432,10 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modi
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LibraryTabs(selected: LibraryTab, onTab: (LibraryTab) -> Unit, modifier: Modifier = Modifier) {
-    PrimaryTabRow(
-        selectedTabIndex = selected.ordinal,
-        modifier = modifier.fillMaxWidth(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.primary,
-        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
-    ) {
-        listOf(
-            LibraryTab.ALL to "全部",
-            LibraryTab.NEW to "未开始",
-            LibraryTab.STARTED to "在听",
-            LibraryTab.FINISHED to "已听完",
-        ).forEach { (tab, label) ->
-            Tab(
-                selected = selected == tab,
-                onClick = { onTab(tab) },
-                text = { Text(label, style = MaterialTheme.typography.labelLarge) },
-            )
-        }
-    }
-}
-
 @Composable
 private fun BookGrid(
     books: List<BookEntity>,
+    progressByBookId: Map<Long, Float>,
     duplicateTitles: Set<String>,
     compact: Boolean,
     desktop: Boolean,
@@ -486,6 +458,7 @@ private fun BookGrid(
             items(books, key = { it.id }, contentType = { "book-row" }) { book ->
                 BookListRow(
                     book = book,
+                    progress = progressByBookId[book.id] ?: 0f,
                     showPathHint = book.title in duplicateTitles,
                     onClick = onOpenBook,
                     onMarkState = onMarkState,
@@ -508,6 +481,7 @@ private fun BookGrid(
         items(books, key = { it.id }, contentType = { "book-card" }) { book ->
             BookGridCard(
                 book = book,
+                progress = progressByBookId[book.id] ?: 0f,
                 showPathHint = book.title in duplicateTitles,
                 onClick = onOpenBook,
                 onMarkState = onMarkState,
@@ -536,6 +510,7 @@ private fun LibraryColophonFooter() {
 @Composable
 private fun BookListRow(
     book: BookEntity,
+    progress: Float,
     showPathHint: Boolean,
     onClick: (BookEntity) -> Unit,
     onMarkState: (BookEntity, BookState) -> Unit,
@@ -603,7 +578,7 @@ private fun BookListRow(
                 )
                 if (book.state == BookState.STARTED) {
                     Spacer(Modifier.height(8.dp))
-                    BookProgressBar(book)
+                    BookProgressBar(progress)
                 }
             }
         }
@@ -620,6 +595,7 @@ private fun BookListRow(
 @Composable
 private fun BookGridCard(
     book: BookEntity,
+    progress: Float,
     showPathHint: Boolean,
     onClick: (BookEntity) -> Unit,
     onMarkState: (BookEntity, BookState) -> Unit,
@@ -674,7 +650,7 @@ private fun BookGridCard(
             }
             if (book.state == BookState.STARTED) {
                 Spacer(Modifier.height(8.dp))
-                BookProgressBar(book)
+                BookProgressBar(progress)
             }
         }
         Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -782,10 +758,11 @@ private fun ScanningState(flow: StateFlow<ImportUiState>, sidePadding: Dp) {
 }
 
 @Composable
-private fun BookProgressBar(book: BookEntity) {
-    val percent = (bookProgress(book) * 100).toInt()
+private fun BookProgressBar(progress: Float) {
+    val safeProgress = progress.coerceIn(0f, 1f)
+    val percent = (safeProgress * 100).toInt()
     LinearProgressIndicator(
-        progress = { bookProgress(book) },
+        progress = { safeProgress },
         modifier = Modifier
             .fillMaxWidth()
             .height(2.dp)
@@ -856,24 +833,6 @@ private fun NoBooksFoundState(onOpenImport: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             TextButton(onClick = onOpenImport, modifier = Modifier.minimumInteractiveComponentSize()) {
                 Text("重新选择文件夹")
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyCategoryState(onOpenImport: () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                "这个分类还没有书",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(12.dp))
-            TextButton(onClick = onOpenImport, modifier = Modifier.minimumInteractiveComponentSize()) {
-                Text("导入有声书")
             }
         }
     }
@@ -1029,13 +988,6 @@ private fun pathHint(book: BookEntity): String {
     val path = decoded.substringAfterLast("/document/").substringAfterLast(':')
     val parent = path.substringBeforeLast('/', "")
     return "同名 · ${parent.ifBlank { book.folderName }}"
-}
-
-private fun bookProgress(book: BookEntity): Float {
-    if (book.totalDurationMs <= 0 || book.fileCount <= 0) return 0f
-    val perFile = book.currentFileIndex.toFloat() / book.fileCount
-    val withinFile = book.currentPositionMs.toFloat() / book.totalDurationMs
-    return (perFile + withinFile).coerceIn(0f, 1f)
 }
 
 internal fun scanDetailText(state: ImportUiState): String {

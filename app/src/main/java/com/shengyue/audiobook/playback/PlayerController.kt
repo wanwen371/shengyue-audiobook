@@ -107,7 +107,8 @@ class PlayerController(context: Context) {
         // 并发调用（Activity 重建、两个 ViewModel 同时读状态）会各自建一个 MediaController：
         // 后建的把 controller 覆盖掉，先建的既没 release 也没人引用，连接与监听器全部泄漏。
         connectMutex.withLock {
-            if (controller != null || released) return
+            if (controller != null) return
+            released = false
             val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
             val future: ListenableFuture<MediaController> = MediaController.Builder(appContext, token).buildAsync()
             val c = suspendCancellableCoroutine { cont ->
@@ -329,7 +330,7 @@ class PlayerController(context: Context) {
         return id to index
     }
 
-    fun playBook(book: BookEntity, files: List<BookFileEntity>, startFileIndex: Int = book.currentFileIndex, startPositionMs: Long = book.currentPositionMs): Boolean {
+    fun playBook(book: BookEntity, files: List<BookFileEntity>, startFileIndex: Int = book.currentFileIndex, startPositionMs: Long = book.currentPositionMs, startSpeed: Float = book.playbackSpeed): Boolean {
         val c = controller ?: return false
         if (files.isEmpty()) return false
         // 请求级幂等：双击书卡或两个 PlayerViewModel 同时起播时，只允许一次真正 setMediaItems，
@@ -362,7 +363,7 @@ class PlayerController(context: Context) {
         // 倍速在 setMediaItems 之后、起播之前设置：两者都是同步命令，ExoPlayer 的
         // playbackParameters 不会被 setMediaItems 重置，所以调用方在本方法返回后立刻
         // 再调 setSpeed(...)（例如按 settings.defaultSpeed 覆盖）会稳定生效。
-        c.setPlaybackSpeed(book.playbackSpeed.coerceIn(0.5f, 3.0f))
+        c.setPlaybackSpeed(startSpeed.coerceIn(0.5f, 3.0f))
         c.prepare()
         c.play()
         // 返回 true 表示本次真正发起了起播；调用方据此决定是否置“只自动起播一次”门闩。

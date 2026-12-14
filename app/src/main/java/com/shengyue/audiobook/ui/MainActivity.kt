@@ -225,7 +225,6 @@ class MainActivity : ComponentActivity() {
                                 onScan = vm::scan,
                                 onCancelImport = vm::cancelImport,
                                 onQuery = vm::setQuery,
-                                onTab = vm::setTab,
                                 onMarkState = vm::markState,
                                 onDeleteBook = vm::deleteBook,
                             )

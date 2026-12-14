@@ -59,7 +59,6 @@ class SettingsRepository(private val context: Context) {
         val FADE_OUT = booleanPreferencesKey("fade_out")
         val SHAKE_TO_RESET = booleanPreferencesKey("shake_to_reset")
         val EQ_BANDS = stringPreferencesKey("eq_bands") // "0,0,0,0,0"
-        val EQ_BALANCE = floatPreferencesKey("eq_balance")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val LAST_BOOK_ID = longPreferencesKey("last_book_id")
         val GEMINI_PROMPTS = booleanPreferencesKey("gemini_prompts")
@@ -88,7 +87,6 @@ class SettingsRepository(private val context: Context) {
             ?.takeIf { it.size == 5 }
         parsed?.map { it.coerceIn(eqRange) } ?: List(5) { 0 }
     }
-    val equalizerBalance: Flow<Float> = data.map { it[Keys.EQ_BALANCE] ?: 0f }
     val keepScreenOn: Flow<Boolean> = data.map { it[Keys.KEEP_SCREEN_ON] ?: false }
     val lastBookId: Flow<Long> = data.map { it[Keys.LAST_BOOK_ID] ?: 0L }
 
@@ -127,7 +125,6 @@ class SettingsRepository(private val context: Context) {
         it[Keys.EQ_BANDS] = normalized.joinToString(",")
     }
 
-    suspend fun setEqualizerBalance(value: Float) = context.dataStore.edit { it[Keys.EQ_BALANCE] = value }
     suspend fun setKeepScreenOn(value: Boolean) = context.dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
     suspend fun setLastBookId(value: Long) = context.dataStore.edit { it[Keys.LAST_BOOK_ID] = value }
 }

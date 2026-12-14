@@ -168,7 +168,7 @@ private fun sleepChipLabel(sleepEndAt: Long): String = when {
     else -> {
         val remainingMinutes = (sleepEndAt - System.currentTimeMillis()) / 60_000L
         when {
-            remainingMinutes <= 0L -> "本集后停"
+            remainingMinutes <= 0L -> "即将停止"
             else -> "剩 $remainingMinutes 分"
         }
     }

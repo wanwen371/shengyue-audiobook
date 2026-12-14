@@ -5,10 +5,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.shengyue.audiobook.AppContainer
 import com.shengyue.audiobook.data.db.BookEntity
+import com.shengyue.audiobook.data.db.BookState
 import com.shengyue.audiobook.data.db.SessionEntity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -48,92 +52,109 @@ data class StatsUiState(
 class StatsViewModel(private val container: AppContainer) : ViewModel() {
 
     private val zone: ZoneId = ZoneId.systemDefault()
-    private val todayStartMs: Long
-        get() = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
+
+    private val clock: Flow<Long> = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(60_000L)
+        }
+    }
 
     val state: StateFlow<StatsUiState> = combine(
         container.stats.totalListenedMs,
-        container.stats.listenedSince(todayStartMs),
+        clock,
+        container.stats.allSessions,
         container.stats.recentSessions,
         container.library.books,
-    ) { totalMs, todayMs, sessions, books ->
-        buildState(totalMs, todayMs, sessions, books)
+    ) { totalMs, nowMs, allSessions, recentSessions, books ->
+        computeStatsState(
+            totalMs = totalMs,
+            nowMs = nowMs,
+            allSessions = allSessions,
+            recentSessions = recentSessions,
+            books = books,
+            zone = zone,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
 
     fun clearStats() {
         viewModelScope.launch { container.stats.clear() }
     }
 
-    private fun buildState(
-        totalMs: Long,
-        todayMs: Long,
-        sessions: List<SessionEntity>,
-        books: List<BookEntity>,
-    ): StatsUiState {
-        val today = LocalDate.now(zone)
-        val bookTitles = books.associateBy({ it.id }, { it.title })
-
-        val minutesByDay = mutableMapOf<LocalDate, Long>()
-        sessions.forEach { s ->
-            val day = Instant.ofEpochMilli(s.startedAt).atZone(zone).toLocalDate()
-            minutesByDay[day] = (minutesByDay[day] ?: 0L) + s.listenedMs
-        }
-
-        val bars = (6 downTo 0).map { offset ->
-            val date = today.minusDays(offset.toLong())
-            val ms = minutesByDay[date] ?: 0L
-            val label = if (offset == 0) "今" else date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.CHINESE)
-            DailyListeningBar(
-                date = date,
-                label = label,
-                minutes = (ms / 60_000L).toInt(),
-                isToday = offset == 0,
-            )
-        }
-
-        val weekMs = (0L..6L).sumOf { offset ->
-            minutesByDay[today.minusDays(offset)] ?: 0L
-        }
-
-        var streak = 0
-        var cursor = today
-        if ((minutesByDay[cursor] ?: 0L) <= 0L) {
-            cursor = cursor.minusDays(1)
-        }
-        while ((minutesByDay[cursor] ?: 0L) > 0L) {
-            streak++
-            cursor = cursor.minusDays(1)
-        }
-
-        val recentItems = sessions.take(15).map { s ->
-            RecentSessionItem(
-                id = s.id,
-                bookId = s.bookId,
-                bookTitle = bookTitles[s.bookId] ?: "已移除的书",
-                listenedMs = s.listenedMs,
-                speed = s.speed,
-                startedAt = s.startedAt,
-            )
-        }
-
-        val activeCount = books.count { it.state != com.shengyue.audiobook.data.db.BookState.NEW }
-        val finishedCount = books.count { it.state == com.shengyue.audiobook.data.db.BookState.FINISHED }
-
-        return StatsUiState(
-            totalListenedMs = totalMs,
-            todayListenedMs = todayMs,
-            weekListenedMs = weekMs,
-            streakDays = streak,
-            activeBooksCount = activeCount,
-            finishedBooksCount = finishedCount,
-            weeklyBars = bars,
-            recentItems = recentItems,
-            loaded = true,
-        )
-    }
-
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = StatsViewModel(container) as T
     }
+}
+
+internal fun computeStatsState(
+    totalMs: Long,
+    nowMs: Long,
+    allSessions: List<SessionEntity>,
+    recentSessions: List<SessionEntity>,
+    books: List<BookEntity>,
+    zone: ZoneId = ZoneId.systemDefault(),
+): StatsUiState {
+    val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+    val bookTitles = books.associateBy({ it.id }, { it.title })
+
+    val msByDay = mutableMapOf<LocalDate, Long>()
+    allSessions.forEach { s ->
+        val day = Instant.ofEpochMilli(s.startedAt).atZone(zone).toLocalDate()
+        msByDay[day] = (msByDay[day] ?: 0L) + s.listenedMs
+    }
+
+    val todayMs = msByDay[today] ?: 0L
+
+    val bars = (6 downTo 0).map { offset ->
+        val date = today.minusDays(offset.toLong())
+        val ms = msByDay[date] ?: 0L
+        val label = if (offset == 0) "今" else date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.CHINESE)
+        DailyListeningBar(
+            date = date,
+            label = label,
+            minutes = (ms / 60_000L).toInt(),
+            isToday = offset == 0,
+        )
+    }
+
+    val weekMs = (0L..6L).sumOf { offset ->
+        msByDay[today.minusDays(offset)] ?: 0L
+    }
+
+    var streak = 0
+    var cursor = today
+    if ((msByDay[cursor] ?: 0L) <= 0L) {
+        cursor = cursor.minusDays(1)
+    }
+    while ((msByDay[cursor] ?: 0L) > 0L) {
+        streak++
+        cursor = cursor.minusDays(1)
+    }
+
+    val recentItems = recentSessions.take(15).map { s ->
+        RecentSessionItem(
+            id = s.id,
+            bookId = s.bookId,
+            bookTitle = bookTitles[s.bookId] ?: "已移除的书",
+            listenedMs = s.listenedMs,
+            speed = s.speed,
+            startedAt = s.startedAt,
+        )
+    }
+
+    val activeCount = books.count { it.state != BookState.NEW }
+    val finishedCount = books.count { it.state == BookState.FINISHED }
+
+    return StatsUiState(
+        totalListenedMs = totalMs,
+        todayListenedMs = todayMs,
+        weekListenedMs = weekMs,
+        streakDays = streak,
+        activeBooksCount = activeCount,
+        finishedBooksCount = finishedCount,
+        weeklyBars = bars,
+        recentItems = recentItems,
+        loaded = true,
+    )
 }
