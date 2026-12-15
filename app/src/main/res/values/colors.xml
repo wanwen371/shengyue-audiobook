@@ -6,7 +6,7 @@
       前景指向 @drawable/ic_launcher_foreground，minSdk 26 覆盖了 adaptive-icon 的全部要求，
       因此不需要再补 mipmap-*dpi 的 PNG 兜底，启动器图标不会缺失。
     -->
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="ic_launcher_background">#294C3D</color>
 
     <!--
       冷启动第一帧的窗口底色，必须与 Compose 侧 ShengYueTokens.Canvas（#F5F6F2）一致，
