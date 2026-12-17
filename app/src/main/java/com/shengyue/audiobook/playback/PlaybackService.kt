@@ -101,7 +101,6 @@ class PlaybackService : MediaLibraryService() {
     private var fadeOut = true
     private var volumeBoost = 0
     private var eqBands = listOf(0, 0, 0, 0, 0)
-    private var eqBalance = 0f
 
     private val bookId: Long
         get() = parseMediaId(currentMediaId()).first
@@ -190,7 +189,6 @@ class PlaybackService : MediaLibraryService() {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             equalizer.ensureAttached()
             equalizer.applyBands(eqBands)
-            equalizer.applyBalance(eqBalance)
             equalizer.applyBoost(volumeBoost)
         }
     }
@@ -238,12 +236,6 @@ class PlaybackService : MediaLibraryService() {
             container.settings.equalizerBands.collectLatest {
                 eqBands = it
                 equalizer.applyBands(it)
-            }
-        }
-        scope.launch {
-            container.settings.equalizerBalance.collectLatest {
-                eqBalance = it
-                equalizer.applyBalance(it)
             }
         }
 

@@ -9,10 +9,24 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+data class BookDurationBefore(
+    val bookId: Long,
+    val playedBeforeMs: Long,
+)
+
 @Dao
 interface BookDao {
     @Query("SELECT * FROM books ORDER BY lastPlayedAt DESC, addedAt DESC")
     fun observeAll(): Flow<List<BookEntity>>
+
+    @Query(
+        """SELECT b.id AS bookId, COALESCE(SUM(f.durationMs), 0) AS playedBeforeMs
+           FROM books b
+           LEFT JOIN book_files f ON f.bookId = b.id AND f.`index` < b.currentFileIndex
+           WHERE b.state = 'STARTED'
+           GROUP BY b.id"""
+    )
+    fun observeStartedDurationBefore(): Flow<List<BookDurationBefore>>
 
     @Query("SELECT * FROM books WHERE id = :id")
     fun observeById(id: Long): Flow<BookEntity?>
@@ -165,8 +179,11 @@ interface SessionDao {
     @Query("SELECT COALESCE(SUM(listenedMs), 0) FROM sessions WHERE startedAt >= :since")
     fun observeListenedSince(since: Long): Flow<Long>
 
+    @Query("SELECT * FROM sessions ORDER BY startedAt DESC")
+    fun observeAll(): Flow<List<SessionEntity>>
+
     @Query("SELECT * FROM sessions ORDER BY startedAt DESC LIMIT :limit")
-    fun observeRecent(limit: Int = 50): Flow<List<SessionEntity>>
+    fun observeRecent(limit: Int = 15): Flow<List<SessionEntity>>
 
     @Query("DELETE FROM sessions")
     suspend fun deleteAll()

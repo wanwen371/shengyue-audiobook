@@ -1,7 +1,6 @@
 package com.shengyue.audiobook.ui.theme
 
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -16,187 +15,203 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * ShengYue design tokens v3 — "温润纸感 × 声学秩序".
- *
- * Warm rice-paper canvas (#F5F3EC), deep pine green (#1B5E4B), warm charcoal ink (#17181A),
- * and brass accent (#B07D32). Dark mode shifts to warm ink-pine (#121614) with elevated
- * card surfaces (#1A201D) and celadon-pine (#4DB092).
+ * Legacy alias kept so any external references continue to compile cleanly.
+ * All authoritative values now live in [OnyxTokens].
  */
 object ShengYueTokens {
-    // Light (Warm Rice Paper)
-    val Canvas = Color(0xFFF5F3EC)
-    val Surface = Color(0xFFFAF8F3)
-    val SurfaceAlt = Color(0xFFECE8DD)
-    val Ink = Color(0xFF17181A)
-    val MutedInk = Color(0xFF666862)
-    val Pine = Color(0xFF1B5E4B)
-    val PineSoft = Color(0xFFDCEAE4)
-    val Brass = Color(0xFFB07D32)
-    val BrassSoft = Color(0xFFF3E6D0)
-    val Line = Color(0xFFE2DDD1)
-
-    // Dark (Warm Ink-Pine Night Reading)
-    val NightCanvas = Color(0xFF121614)
-    val NightSurface = Color(0xFF1A201D)
-    val NightSurfaceAlt = Color(0xFF232B27)
-    val NightInk = Color(0xFFECEAE2)
-    val NightMuted = Color(0xFF9EA39C)
-    val NightPine = Color(0xFF4DB092)
-    val NightPineSoft = Color(0xFF1E3A31)
-    val NightBrass = Color(0xFFDFB26F)
-    val NightLine = Color(0xFF2B342F)
-
-    const val Space1 = 4
-    const val Space2 = 8
-    const val Space3 = 12
-    const val Space4 = 16
-    const val Space5 = 24
-    const val Space6 = 32
-    const val Space7 = 48
-    const val Space8 = 64
+    val Canvas = OnyxTokens.Page
+    val Surface = OnyxTokens.Sheet
+    val SurfaceAlt = OnyxTokens.Key
+    val Ink = OnyxTokens.Ink
+    val MutedInk = OnyxTokens.Ink3
+    val Pine = OnyxTokens.White
+    val PineSoft = OnyxTokens.Lift
+    val Brass = OnyxTokens.Ink2
+    val Line = OnyxTokens.CapsuleEdge
 }
 
-private val LightColors = lightColorScheme(
-    primary = ShengYueTokens.Pine,
+private val OnyxDarkColors = darkColorScheme(
+    primary = OnyxTokens.White,
+    onPrimary = OnyxTokens.OnWhite,
+    primaryContainer = OnyxTokens.Lift,
+    onPrimaryContainer = OnyxTokens.Ink,
+    inversePrimary = OnyxTokens.OnWhite,
+    secondary = OnyxTokens.Ink2,
+    onSecondary = OnyxTokens.OnWhite,
+    secondaryContainer = OnyxTokens.Key,
+    onSecondaryContainer = OnyxTokens.Ink,
+    tertiary = OnyxTokens.Ink2,
+    onTertiary = OnyxTokens.OnWhite,
+    tertiaryContainer = OnyxTokens.Sheet,
+    onTertiaryContainer = OnyxTokens.Ink,
+    background = OnyxTokens.Page,
+    onBackground = OnyxTokens.Ink,
+    surface = OnyxTokens.Sheet,
+    onSurface = OnyxTokens.Ink,
+    surfaceVariant = OnyxTokens.Key,
+    onSurfaceVariant = OnyxTokens.Ink3,
+    surfaceTint = Color.Transparent,
+    surfaceDim = OnyxTokens.Page,
+    surfaceBright = OnyxTokens.Lift,
+    outline = OnyxTokens.Lift,
+    outlineVariant = OnyxTokens.CapsuleEdge,
+    error = OnyxTokens.Ink,
+    onError = OnyxTokens.OnWhite,
+    errorContainer = OnyxTokens.Key,
+    onErrorContainer = OnyxTokens.Ink,
+    surfaceContainerLowest = OnyxTokens.Page,
+    surfaceContainerLow = OnyxTokens.Sheet,
+    surfaceContainer = OnyxTokens.Sheet,
+    surfaceContainerHigh = OnyxTokens.Key,
+    surfaceContainerHighest = OnyxTokens.Lift,
+    inverseSurface = OnyxTokens.White,
+    inverseOnSurface = OnyxTokens.OnWhite,
+    scrim = OnyxTokens.ScrimModal,
+)
+
+private val OnyxLightColors = lightColorScheme(
+    primary = OnyxTokens.LightInk,
     onPrimary = Color.White,
-    primaryContainer = ShengYueTokens.PineSoft,
-    onPrimaryContainer = Color(0xFF10352A),
-    inversePrimary = ShengYueTokens.NightPine,
-    secondary = Color(0xFF8A5A1E),
+    primaryContainer = OnyxTokens.LightKey,
+    onPrimaryContainer = OnyxTokens.LightInk,
+    inversePrimary = OnyxTokens.White,
+    secondary = OnyxTokens.LightInk2,
     onSecondary = Color.White,
-    secondaryContainer = ShengYueTokens.BrassSoft,
-    onSecondaryContainer = Color(0xFF43290E),
-    tertiary = Color(0xFF1F5FA8),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFD7E5F7),
-    onTertiaryContainer = Color(0xFF0B2B4D),
-    background = ShengYueTokens.Canvas,
-    onBackground = ShengYueTokens.Ink,
-    surface = ShengYueTokens.Surface,
-    onSurface = ShengYueTokens.Ink,
-    surfaceVariant = ShengYueTokens.SurfaceAlt,
-    onSurfaceVariant = ShengYueTokens.MutedInk,
-    surfaceTint = ShengYueTokens.Pine,
-    surfaceDim = Color(0xFFE3DFD3),
-    surfaceBright = Color(0xFFFDFCF8),
-    outline = Color(0xFF868880),
-    outlineVariant = ShengYueTokens.Line,
-    error = Color(0xFFB3261E),
-    onError = Color.White,
-    errorContainer = Color(0xFFF9DEDC),
-    onErrorContainer = Color(0xFF410E0B),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFAF8F3),
-    surfaceContainer = Color(0xFFF2EFE6),
-    surfaceContainerHigh = Color(0xFFEBE7DC),
-    surfaceContainerHighest = Color(0xFFE3DFD2),
-    inverseSurface = Color(0xFF2B2D2A),
-    inverseOnSurface = Color(0xFFF3F1EA),
-    scrim = Color(0xFF000000),
+    secondaryContainer = OnyxTokens.LightKey,
+    onSecondaryContainer = OnyxTokens.LightInk,
+    background = OnyxTokens.LightPage,
+    onBackground = OnyxTokens.LightInk,
+    surface = OnyxTokens.LightSheet,
+    onSurface = OnyxTokens.LightInk,
+    surfaceVariant = OnyxTokens.LightKey,
+    onSurfaceVariant = OnyxTokens.LightInk3,
+    surfaceTint = Color.Transparent,
+    outline = OnyxTokens.LightLift,
+    outlineVariant = OnyxTokens.LightKey,
+    surfaceContainerLowest = OnyxTokens.LightSheet,
+    surfaceContainerLow = OnyxTokens.LightSheet,
+    surfaceContainer = OnyxTokens.LightKey,
+    surfaceContainerHigh = OnyxTokens.LightKey,
+    surfaceContainerHighest = OnyxTokens.LightLift,
+    scrim = OnyxTokens.ScrimModal,
 )
 
-private val DarkColors = darkColorScheme(
-    primary = ShengYueTokens.NightPine,
-    onPrimary = Color(0xFF0A261E),
-    primaryContainer = ShengYueTokens.NightPineSoft,
-    onPrimaryContainer = Color(0xFFD6EDE5),
-    inversePrimary = ShengYueTokens.Pine,
-    secondary = ShengYueTokens.NightBrass,
-    onSecondary = Color(0xFF3A2508),
-    secondaryContainer = Color(0xFF533B1B),
-    onSecondaryContainer = Color(0xFFF5E3CD),
-    tertiary = Color(0xFF9BC7FF),
-    onTertiary = Color(0xFF00305F),
-    tertiaryContainer = Color(0xFF1B4380),
-    onTertiaryContainer = Color(0xFFD7E5F7),
-    background = ShengYueTokens.NightCanvas,
-    onBackground = ShengYueTokens.NightInk,
-    surface = ShengYueTokens.NightSurface,
-    onSurface = ShengYueTokens.NightInk,
-    surfaceVariant = ShengYueTokens.NightSurfaceAlt,
-    onSurfaceVariant = ShengYueTokens.NightMuted,
-    surfaceTint = ShengYueTokens.NightPine,
-    surfaceDim = Color(0xFF0C0F0E),
-    surfaceBright = Color(0xFF313A35),
-    outline = Color(0xFF626C66),
-    outlineVariant = ShengYueTokens.NightLine,
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    surfaceContainerLowest = Color(0xFF0E1210),
-    surfaceContainerLow = Color(0xFF171C19),
-    surfaceContainer = Color(0xFF1E2521),
-    surfaceContainerHigh = Color(0xFF252E29),
-    surfaceContainerHighest = Color(0xFF2D3731),
-    inverseSurface = Color(0xFFE5E3DB),
-    inverseOnSurface = Color(0xFF262927),
-    scrim = Color(0xFF000000),
-)
-
-private val AppTypography = Typography(
+/**
+ * Onyx Chapters typography: one grotesk sans-serif set Heavy/Bold.
+ * Digits use tabular figures (`tnum`) throughout.
+ */
+private val OnyxTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 34.sp,
-        lineHeight = 42.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 32.sp,
+        lineHeight = 37.sp,
+        fontFeatureSettings = "tnum",
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.ExtraBold,
         fontSize = 26.sp,
-        lineHeight = 34.sp,
+        lineHeight = 31.sp,
+        fontFeatureSettings = "tnum",
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.ExtraBold,
         fontSize = 20.sp,
-        lineHeight = 28.sp,
+        lineHeight = 26.sp,
+        fontFeatureSettings = "tnum",
     ),
-    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp),
-    titleSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 26.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 22.sp),
-    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = 0.1.sp),
-    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.2.sp),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 16.5.sp,
+        lineHeight = 22.sp,
+        fontFeatureSettings = "tnum",
+    ),
+    titleSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        fontFeatureSettings = "tnum",
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+    ),
+    labelLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum",
+    ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontFeatureSettings = "tnum",
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.5.sp,
+        fontFeatureSettings = "tnum",
+    ),
 )
 
-private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+private val OnyxShapes = Shapes(
+    extraSmall = RoundedCornerShape(OnyxTokens.RadiusBadge),
+    small = RoundedCornerShape(OnyxTokens.RadiusKey),
+    medium = RoundedCornerShape(OnyxTokens.RadiusRow),
+    large = RoundedCornerShape(OnyxTokens.RadiusTile),
+    extraLarge = RoundedCornerShape(OnyxTokens.RadiusCard),
 )
 
 @Composable
 fun ShengYueTheme(
-    theme: String = "system",
+    theme: String = "dark",
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    // Onyx Chapters is dark-first (true black #000000).
+    // "light" explicitly opts into the secondary light palette; "system" defaults to true-black dark mode.
     val dark = when (theme) {
         "light" -> false
-        "dark" -> true
-        else -> isSystemInDarkTheme()
+        else -> true
     }
     val context = LocalContext.current
     val scheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= 31 ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> DarkColors
-        else -> LightColors
+        dark -> OnyxDarkColors
+        else -> OnyxLightColors
     }
     MaterialTheme(
         colorScheme = scheme,
-        typography = AppTypography,
-        shapes = AppShapes,
+        typography = OnyxTypography,
+        shapes = OnyxShapes,
         content = content,
     )
 }

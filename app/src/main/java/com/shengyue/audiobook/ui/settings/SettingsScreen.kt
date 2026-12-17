@@ -4,7 +4,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -39,17 +40,15 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,18 +59,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shengyue.audiobook.BuildConfig
+import com.shengyue.audiobook.ui.theme.OnyxCapsuleButton
+import com.shengyue.audiobook.ui.theme.OnyxSmallDisc
+import com.shengyue.audiobook.ui.theme.OnyxTokens
 import com.shengyue.audiobook.util.TimeFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/**
+ * Onyx Chapters Settings screen:
+ * True black #000000 canvas, #17171A sheet groups, #2E2E31 discs/keys, pure white active state.
+ * Zero borders, zero shadows, zero colored chrome. Preserves every original setting.
+ */
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
@@ -99,14 +109,11 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         }
     }
     var showClearStats by remember { mutableStateOf(false) }
-    // 待确认移除的根目录：删除根目录会连带移除该目录下的书（进度/书签一并消失），
-    // 属于不可撤销操作，必须与「清空统计」一样二次确认，不能点一下就执行。
     var pendingRemoveRoot by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(viewModel::addRoot)
     }
 
-    // 一次性反馈：添加/移除根目录的结果此前没有任何提示，失败与成功都「无声」。
     val snackbar = remember { SnackbarHostState() }
     val message by viewModel.message.collectAsStateWithLifecycle()
     LaunchedEffect(message) {
@@ -116,14 +123,12 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         }
     }
 
-    // 动态取色是 Android 12（API 31）才有的系统能力；低于该版本时 Theme.kt 会静默忽略，
-    // 开关不该表现为「可点但无反应」。
     val dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = if (maxWidth < 768.dp) 20.dp else if (maxWidth > 1024.dp) 48.dp else 32.dp
+        val side = if (maxWidth < 768.dp) OnyxTokens.SurfaceInset else if (maxWidth > 1024.dp) 48.dp else 32.dp
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = OnyxTokens.Page,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
@@ -132,103 +137,116 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 contentAlignment = Alignment.TopCenter,
             ) {
                 LazyColumn(
-                    // 视觉规范 §3：设置页内容最大 720dp 并居中，
-                    // 否则平板上「主题」一行会横跨整屏，开关跑到最右边
                     modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight(),
-                    contentPadding = PaddingValues(start = side, end = side, top = 12.dp, bottom = 32.dp),
+                    contentPadding = PaddingValues(start = side, end = side, top = 8.dp, bottom = 112.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
+                    // Centred Header
                     item {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        ) {
+                            OnyxSmallDisc(onClick = onBack, contentDescription = "返回") {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, Modifier.size(18.dp))
                             }
-                            Column(Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
                                 Text(
                                     "设置",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    // 与分区标题一致：让 TalkBack 可以把页面标题当标题跳读
+                                    color = OnyxTokens.Ink,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     modifier = Modifier.semantics { heading() },
                                 )
                                 Text(
                                     "播放、书库与外观",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = OnyxTokens.Ink3,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
                                 )
                             }
+                            Spacer(Modifier.size(40.dp))
                         }
-                        Spacer(Modifier.height(16.dp))
                     }
 
+                    // 书库
                     item {
                         SettingsSection("书库") {
                             Text(
                                 "已索引 $bookCount 本书",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 8.dp),
+                                color = OnyxTokens.Ink3,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(bottom = 8.dp),
                             )
-                            // 没有任何根目录时给出明确说明：否则这一块只剩一个按钮，
-                            // 用户无法判断「没有书」是因为没导入还是扫描失败。
                             if (roots.isEmpty()) {
                                 Text(
                                     "尚未添加根文件夹。添加后会扫描其中的音频文件。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 8.dp),
+                                    color = OnyxTokens.Ink3,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(bottom = 10.dp),
                                 )
                             }
                             roots.forEach { uri ->
                                 Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
                                         prettyFolder(uri),
                                         modifier = Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = OnyxTokens.Ink,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    IconButton(onClick = { pendingRemoveRoot = uri }) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "移除 ${prettyFolder(uri)}")
+                                    OnyxSmallDisc(
+                                        onClick = { pendingRemoveRoot = uri },
+                                        contentDescription = "移除 ${prettyFolder(uri)}",
+                                        size = 34.dp,
+                                    ) {
+                                        Icon(Icons.Rounded.Delete, null, Modifier.size(16.dp))
                                     }
                                 }
                             }
-                            TextButton(
+                            Spacer(Modifier.height(6.dp))
+                            OnyxCapsuleButton(
+                                text = "添加根文件夹",
                                 onClick = { picker.launch(null) },
-                                modifier = Modifier.heightIn(min = 44.dp),
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("添加根文件夹")
-                            }
+                                primary = false,
+                                leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(16.dp)) },
+                            )
                             if (books.isNotEmpty()) {
                                 val customCount = books.count { it.coverUri?.contains("/covers/book_") == true }
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                )
+                                Spacer(Modifier.height(12.dp))
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(OnyxTokens.RadiusKey))
+                                        .background(OnyxTokens.Key)
                                         .clickable { showCoverManager = true }
-                                        .padding(vertical = 8.dp),
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp), tint = OnyxTokens.White)
                                     Spacer(Modifier.width(10.dp))
-                                    Text("管理书籍封面", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                    Text("管理书籍封面", color = OnyxTokens.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                     Text(
-                                        if (customCount > 0) "已自定义 $customCount 本 ›" else "更换/恢复 ›",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        if (customCount > 0) "已自定义 $customCount 本" else "更换/恢复",
+                                        color = OnyxTokens.Ink2,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                     )
                                 }
                             }
                         }
                     }
 
+                    // 播放
                     item {
                         SettingsSection("播放") {
                             SettingSlider(
@@ -241,28 +259,24 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                             )
                             SwitchRow("跳过静音", "自动跳过朗读中的长停顿", skipSilence, viewModel::setSkipSilence)
                             SettingLabel("暂停后自动回退", when (autoRewind) { "off" -> "关闭"; "small" -> "小"; else -> "标准" })
-                            // 用 FlowRow 而不是 Row：360dp 窄屏 + 200% 字体下，三个 Chip 在单行里
-                            // 放不下会被裁切（视觉规范 §8「200% 字体缩放下标题不裁切」）。
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(bottom = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                             ) {
                                 listOf("off" to "关闭", "small" to "小", "medium" to "标准").forEach { (value, label) ->
-                                    FilterChip(
+                                    OnyxChoicePill(
+                                        label = label,
                                         selected = autoRewind == value,
                                         onClick = { viewModel.setAutoRewind(value) },
-                                        label = { Text(label) },
-                                        modifier = Modifier.heightIn(min = 44.dp),
                                     )
                                 }
                             }
-                            // 「保持屏幕常亮」由 MainActivity 读同一个设置并设置 FLAG_KEEP_SCREEN_ON，
-                            // 所以这个开关是真的生效的，不是装饰。
                             SwitchRow("保持屏幕常亮", "播放过程中不让屏幕自动熄灭", keepScreenOn, viewModel::setKeepScreenOn)
                         }
                     }
 
+                    // 音效
                     item {
                         SettingsSection("音效") {
                             SettingSlider(
@@ -274,44 +288,43 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                                 onCommit = { viewModel.setVolumeBoost(it.roundToInt()) },
                             )
                             Text(
-                                "均衡器可在播放页点击「均衡器」调整 5 段频率。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 8.dp),
+                                "均衡器可在播放页打开「均衡器」调整 5 段频率。",
+                                color = OnyxTokens.Ink3,
+                                fontSize = 12.5.sp,
+                                modifier = Modifier.padding(top = 2.dp),
                             )
                         }
                     }
 
+                    // 睡眠定时
                     item {
                         SettingsSection("睡眠定时") {
                             SettingLabel("默认时长", if (sleepMinutes < 0) "本章结束" else "$sleepMinutes 分钟")
-                            TextButton(
+                            Spacer(Modifier.height(8.dp))
+                            OnyxCapsuleButton(
+                                text = "修改默认值",
                                 onClick = { showSleepPicker = true },
-                                modifier = Modifier.heightIn(min = 44.dp),
-                            ) { Text("修改默认值") }
+                                primary = false,
+                            )
+                            Spacer(Modifier.height(6.dp))
                             SwitchRow("淡出", "最后 30 秒逐渐降低音量", fadeOut, viewModel::setFadeOut)
-                            // 「摇动重置」已从界面移除：README「后续计划」里它仍是未勾选项
-                            // （`- [ ] 摇动重置播放进度`），全项目也没有任何 SensorManager /
-                            // 加速度计监听，保留开关等于让用户点一个必然无效的按钮。
-                            // SettingsRepository 的 shake_to_reset 字段与 setter 保留，
-                            // 等真正实现传感器监听后只需在 UI 里加回这一行。
                         }
                     }
 
+                    // 外观
                     item {
                         SettingsSection("外观") {
-                            SettingLabel("主题", when (theme) { "light" -> "浅色"; "dark" -> "深色"; else -> "跟随系统" })
+                            SettingLabel("主题", when (theme) { "light" -> "浅色"; "dark" -> "深色"; else -> "纯黑（默认）" })
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(bottom = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                             ) {
-                                listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (value, label) ->
-                                    FilterChip(
+                                listOf("system" to "纯黑", "dark" to "深色", "light" to "浅色").forEach { (value, label) ->
+                                    OnyxChoicePill(
+                                        label = label,
                                         selected = theme == value,
                                         onClick = { viewModel.setTheme(value) },
-                                        label = { Text(label) },
-                                        modifier = Modifier.heightIn(min = 44.dp),
                                     )
                                 }
                             }
@@ -329,41 +342,46 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         }
                     }
 
+                    // 统计
                     item {
                         SettingsSection("统计") {
                             SettingLabel("累计收听", TimeFormat.format(totalListenedMs))
-                            TextButton(
+                            Spacer(Modifier.height(10.dp))
+                            OnyxCapsuleButton(
+                                text = "清空统计",
                                 onClick = { showClearStats = true },
-                                modifier = Modifier.heightIn(min = 44.dp),
-                            ) { Text("清空统计") }
+                                primary = false,
+                            )
                         }
                     }
 
+                    // 关于
                     item {
                         SettingsSection("关于") {
-                            // 版本号取自 BuildConfig，不再硬编码：硬编码会与 build.gradle.kts
-                            // 中的 versionName 形成双源，此前即因两者不一致导致界面显示错误版本。
                             Text(
                                 "声阅有声书 ${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.titleMedium,
+                                color = OnyxTokens.Ink,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
                             )
                             Text(
-                                "阿尔法测试版 · Alpha",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary,
+                                "阿尔法测试版 · Alpha · Onyx Chapters",
+                                color = OnyxTokens.Ink2,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                             Text(
                                 "当前处于阿尔法测试阶段，功能与数据格式可能发生变更，请勿用于生产环境或唯一数据副本。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = OnyxTokens.Ink3,
+                                fontSize = 12.5.sp,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
                             Text(
-                                "现代重制版：Kotlin + Jetpack Compose + Media3。音频与阅读数据仅保存在本机，不上传服务器。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 8.dp),
+                                "Kotlin + Jetpack Compose + Media3。音频与阅读数据仅保存在本机，不上传服务器。",
+                                color = OnyxTokens.Ink3,
+                                fontSize = 12.5.sp,
+                                modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
@@ -375,57 +393,65 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     if (showSleepPicker) {
         AlertDialog(
             onDismissRequest = { showSleepPicker = false },
-            title = { Text("默认睡眠时长") },
+            containerColor = OnyxTokens.Sheet,
+            titleContentColor = OnyxTokens.Ink,
+            title = { Text("默认睡眠时长", fontWeight = FontWeight.ExtraBold) },
             text = {
-                // 9 个选项 + 200% 字体放大时会超出弹窗高度，必须可滚动
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     listOf(-1, 5, 10, 15, 20, 30, 45, 60, 90).forEach { minutes ->
                         TextButton(onClick = { viewModel.setSleepMinutes(minutes); showSleepPicker = false }) {
-                            Text(if (minutes < 0) "本章/本文件结束" else "$minutes 分钟")
-                            // 标出当前默认值：否则「默认时长 45 分钟」与弹层里 9 个无标记选项
-                            // 对不上，用户无法确认自己上次选的是哪一个（播放页弹层会预选它）。
+                            Text(
+                                if (minutes < 0) "本章/本文件结束" else "$minutes 分钟",
+                                color = if (minutes == sleepMinutes) OnyxTokens.Ink else OnyxTokens.Ink2,
+                                fontWeight = if (minutes == sleepMinutes) FontWeight.ExtraBold else FontWeight.Medium,
+                            )
                             if (minutes == sleepMinutes) {
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = "当前默认值",
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                Spacer(Modifier.width(6.dp))
+                                Icon(Icons.Rounded.Check, contentDescription = "当前默认值", tint = OnyxTokens.White, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showSleepPicker = false }) { Text("取消") } },
+            confirmButton = {
+                TextButton(onClick = { showSleepPicker = false }) {
+                    Text("取消", color = OnyxTokens.Ink2, fontWeight = FontWeight.Bold)
+                }
+            },
         )
     }
+
     if (showClearStats) {
         AlertDialog(
             onDismissRequest = { showClearStats = false },
-            title = { Text("清空统计？") },
+            containerColor = OnyxTokens.Sheet,
+            titleContentColor = OnyxTokens.Ink,
+            textContentColor = OnyxTokens.Ink2,
+            title = { Text("清空统计？", fontWeight = FontWeight.ExtraBold) },
             text = { Text("这会删除全部收听时长记录，但不会影响书库和播放进度。") },
-            // 破坏性操作的确认键用警示色（视觉规范 §1「警示」），与普通主操作区分开
             confirmButton = {
                 Button(
                     onClick = { viewModel.clearStats(); showClearStats = false },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) { Text("清空") }
+                    colors = ButtonDefaults.buttonColors(containerColor = OnyxTokens.White, contentColor = OnyxTokens.OnWhite),
+                ) { Text("清空", fontWeight = FontWeight.ExtraBold) }
             },
-            dismissButton = { TextButton(onClick = { showClearStats = false }) { Text("取消") } },
+            dismissButton = {
+                TextButton(onClick = { showClearStats = false }) {
+                    Text("取消", color = OnyxTokens.Ink2, fontWeight = FontWeight.Bold)
+                }
+            },
         )
     }
+
     pendingRemoveRoot?.let { root ->
         AlertDialog(
             onDismissRequest = { pendingRemoveRoot = null },
-            title = { Text("移除根文件夹？") },
+            containerColor = OnyxTokens.Sheet,
+            titleContentColor = OnyxTokens.Ink,
+            textContentColor = OnyxTokens.Ink2,
+            title = { Text("移除根文件夹？", fontWeight = FontWeight.ExtraBold) },
             text = {
-                Text(
-                    "「${prettyFolder(root)}」会从书库移除，其下的书籍、播放进度与书签一并删除，" +
-                        "此操作不可撤销。",
-                )
+                Text("「${prettyFolder(root)}」会从书库移除，其下的书籍、播放进度与书签一并删除，此操作不可撤销。")
             },
             confirmButton = {
                 Button(
@@ -433,102 +459,136 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         viewModel.removeRoot(root)
                         pendingRemoveRoot = null
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) { Text("移除") }
+                    colors = ButtonDefaults.buttonColors(containerColor = OnyxTokens.White, contentColor = OnyxTokens.OnWhite),
+                ) { Text("移除", fontWeight = FontWeight.ExtraBold) }
             },
-            dismissButton = { TextButton(onClick = { pendingRemoveRoot = null }) { Text("取消") } },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoveRoot = null }) {
+                    Text("取消", color = OnyxTokens.Ink2, fontWeight = FontWeight.Bold)
+                }
+            },
         )
     }
+
     if (showCoverManager) {
         AlertDialog(
             onDismissRequest = { showCoverManager = false },
-            title = { Text("管理书籍封面") },
+            containerColor = OnyxTokens.Sheet,
+            titleContentColor = OnyxTokens.Ink,
+            title = { Text("管理书籍封面", fontWeight = FontWeight.ExtraBold) },
             text = {
-                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-                    books.forEachIndexed { idx, book ->
+                Column(
+                    modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    books.forEach { book ->
                         val isCustom = book.coverUri?.contains("/covers/book_") == true
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(OnyxTokens.RadiusKey))
+                                .background(OnyxTokens.Key)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     book.title,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = OnyxTokens.Ink,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    if (isCustom) "已手动设置封面" else "默认封面",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isCustom) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    if (isCustom) "已手动设置封面" else "几何海报封面",
+                                    color = OnyxTokens.Ink3,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
                                 )
                             }
                             if (isCustom) {
                                 TextButton(onClick = { viewModel.clearBookCover(book.id) }) {
-                                    Text("恢复")
+                                    Text("恢复", color = OnyxTokens.Ink2, fontWeight = FontWeight.Bold)
                                 }
                             }
                             TextButton(onClick = {
                                 pickingBookId = book.id
                                 coverPicker.launch(arrayOf("image/*"))
                             }) {
-                                Text(if (isCustom) "更换" else "选图")
+                                Text(if (isCustom) "更换" else "选图", color = OnyxTokens.Ink, fontWeight = FontWeight.ExtraBold)
                             }
-                        }
-                        if (idx < books.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showCoverManager = false }) { Text("完成") } },
+            confirmButton = {
+                TextButton(onClick = { showCoverManager = false }) {
+                    Text("完成", color = OnyxTokens.Ink, fontWeight = FontWeight.ExtraBold)
+                }
+            },
         )
     }
 }
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         Text(
             title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            color = OnyxTokens.Ink3,
+            fontSize = OnyxTokens.CapsLabelSize,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = OnyxTokens.CapsTracking,
             modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 4.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
                 .semantics { heading() },
         )
-        Spacer(Modifier.height(4.dp))
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                content = content,
-            )
-        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(OnyxTokens.RadiusTile))
+                .background(OnyxTokens.Sheet)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun OnyxChoicePill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(38.dp)
+            .clip(CircleShape)
+            .background(if (selected) OnyxTokens.White else OnyxTokens.Key)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (selected) OnyxTokens.OnWhite else OnyxTokens.Ink,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+        )
     }
 }
 
 @Composable
 private fun SettingLabel(title: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = OnyxTokens.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(
+            value,
+            color = OnyxTokens.Ink2,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+        )
     }
 }
 
-/**
- * 滑杆：拖动期间只改本地 draft，松手（onValueChangeFinished）才提交。
- * 若在 onValueChange 里直接写 DataStore，每一帧都会触发一次磁盘 edit，
- * 拖动时明显卡顿，而且偏好流会反向刷新 UI，手感发滞。
- */
 @Composable
 private fun SettingSlider(
     title: String,
@@ -546,8 +606,11 @@ private fun SettingSlider(
         onValueChangeFinished = { onCommit(draft) },
         valueRange = valueRange,
         steps = steps,
-        // Slider 默认只播报百分比，TalkBack 听不出这是「默认播放速度」还是「音量增强」；
-        // 标题在旁边的 Text 里，两者不在同一语义节点，必须显式补上名字。
+        colors = SliderDefaults.colors(
+            thumbColor = OnyxTokens.White,
+            activeTrackColor = OnyxTokens.White,
+            inactiveTrackColor = OnyxTokens.Lift,
+        ),
         modifier = Modifier.semantics { contentDescription = title },
     )
 }
@@ -560,8 +623,6 @@ private fun SwitchRow(
     onChange: (Boolean) -> Unit,
     enabled: Boolean = true,
 ) {
-    // 视觉规范 §6：Switch 整行可点，不是只有开关本身可点。
-    // toggleable 同时把整行合并成一个 Role.Switch 语义节点，TalkBack 不会读成两个控件。
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -570,12 +631,22 @@ private fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, color = if (enabled) OnyxTokens.Ink else OnyxTokens.Ink3, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = OnyxTokens.Ink3, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
         Spacer(Modifier.width(12.dp))
-        // onCheckedChange = null：点击交给外层 Row，避免同一次点击被处理两次
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = OnyxTokens.OnWhite,
+                checkedTrackColor = OnyxTokens.White,
+                uncheckedThumbColor = OnyxTokens.Ink2,
+                uncheckedTrackColor = OnyxTokens.Key,
+                uncheckedBorderColor = OnyxTokens.Lift,
+            ),
+        )
     }
 }
 

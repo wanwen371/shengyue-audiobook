@@ -71,6 +71,10 @@ import com.shengyue.audiobook.ui.settings.SettingsViewModel
 import com.shengyue.audiobook.ui.stats.StatsScreen
 import com.shengyue.audiobook.ui.stats.StatsViewModel
 import com.shengyue.audiobook.ui.theme.ShengYueTheme
+import com.shengyue.audiobook.ui.theme.OnyxTokens
+import com.shengyue.audiobook.ui.theme.OnyxCapsuleButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import com.shengyue.audiobook.widget.PlayerWidgetProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -183,26 +187,15 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    bottomBar = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ShengYueBottomCapsule(
-                                current = currentTab,
-                                onSelect = navigateTab,
-                            )
-                        }
-                    },
+                    containerColor = OnyxTokens.Page,
                 ) { innerPadding ->
+                    Box(Modifier.fillMaxSize()) {
                     NavHost(
                         navController = nav,
                         startDestination = "library",
-                        modifier = Modifier.padding(innerPadding),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = innerPadding.calculateTopPadding()),
                     ) {
                         composable("library") {
                             val vm: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory(container))
@@ -225,7 +218,6 @@ class MainActivity : ComponentActivity() {
                                 onScan = vm::scan,
                                 onCancelImport = vm::cancelImport,
                                 onQuery = vm::setQuery,
-                                onTab = vm::setTab,
                                 onMarkState = vm::markState,
                                 onDeleteBook = vm::deleteBook,
                             )
@@ -266,6 +258,33 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                        // 144dp fade from transparent to pure black behind the floating Tab Capsule
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(OnyxTokens.BottomFadeHeight)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to Color.Transparent,
+                                        0.5f to OnyxTokens.Page,
+                                        1.0f to OnyxTokens.Page,
+                                    ),
+                                ),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ShengYueBottomCapsule(
+                                current = currentTab,
+                                onSelect = navigateTab,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -313,7 +332,8 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Floating frosted-glass bottom capsule navigation (书库 / 在听 / 统计 / 设置).
+ * Onyx Chapters floating **Tab Capsule** (`#17171A`, 6dp padding, 1dp white-8% edge).
+ * Selected slot uses `#3D3C41` capsule fill + white glyph. Zero shadow, zero blur.
  */
 @Composable
 private fun ShengYueBottomCapsule(
@@ -321,47 +341,37 @@ private fun ShengYueBottomCapsule(
     onSelect: (TopTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val glassColor = if (dark) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-    }
     Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = glassColor,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = if (dark) 0.dp else 8.dp,
-        modifier = modifier.widthIn(max = 460.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(999.dp),
+        color = OnyxTokens.Sheet,
+        border = BorderStroke(1.dp, OnyxTokens.CapsuleEdge),
+        shadowElevation = 0.dp,
+        modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CapsuleNavItem(
-                modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.GridView,
                 label = "书库",
                 selected = current == TopTab.LIBRARY,
                 onClick = { onSelect(TopTab.LIBRARY) },
             )
             CapsuleNavItem(
-                modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.MusicNote,
                 label = "在听",
                 selected = current == TopTab.PLAYER,
                 onClick = { onSelect(TopTab.PLAYER) },
             )
             CapsuleNavItem(
-                modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.BarChart,
                 label = "统计",
                 selected = current == TopTab.STATS,
                 onClick = { onSelect(TopTab.STATS) },
             )
             CapsuleNavItem(
-                modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.Tune,
                 label = "设置",
                 selected = current == TopTab.SETTINGS,
@@ -373,26 +383,31 @@ private fun ShengYueBottomCapsule(
 
 @Composable
 private fun CapsuleNavItem(
-    modifier: Modifier = Modifier,
     icon: ImageVector,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
-    val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val bg = if (selected) OnyxTokens.Lift else Color.Transparent
+    val fg = if (selected) OnyxTokens.Ink else OnyxTokens.Ink3
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
+        modifier = Modifier
+            .widthIn(min = 58.dp)
+            .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(18.dp))
         Spacer(Modifier.height(2.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1)
+        Text(
+            label,
+            color = fg,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
     }
 }
 
@@ -401,23 +416,21 @@ private fun EmptyPlayerScreen(onGoLibrary: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(OnyxTokens.Page)
             .padding(horizontal = 32.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("暂无正在收听的书", style = MaterialTheme.typography.titleLarge)
+            Text("暂无正在收听的书", style = MaterialTheme.typography.titleLarge, color = OnyxTokens.Ink)
             Spacer(Modifier.height(8.dp))
             Text(
                 "从书库选择一本书或导入本地有声书文件夹，即可开始收听。",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = OnyxTokens.Ink3,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(20.dp))
-            Button(onClick = onGoLibrary) {
-                Text("前往书库")
-            }
+            Spacer(Modifier.height(22.dp))
+            OnyxCapsuleButton(text = "前往书库", onClick = onGoLibrary)
         }
     }
 }
